@@ -1,14 +1,21 @@
+import { useI18n } from "../i18n/I18nProvider";
+import { LanguageToggle } from "../i18n/LanguageToggle";
 import { signOut } from "../lib/auth";
 
 export function AccessNotGranted() {
+  const { t } = useI18n();
+
   return (
     <main className="centered">
       <section className="card">
-        <h1>Access not granted</h1>
-        <p>You are signed in, but this Google account is not allowed to use this Mail Router.</p>
+        <h1>{t("accessNotGranted.title")}</h1>
+        <p>{t("accessNotGranted.body")}</p>
         <button type="button" onClick={() => signOut()}>
-          Sign out
+          {t("common.signOut")}
         </button>
+        <footer className="card-footer">
+          <LanguageToggle />
+        </footer>
       </section>
     </main>
   );

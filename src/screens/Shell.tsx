@@ -1,24 +1,30 @@
 import type { MeResponse } from "../../shared/api-types";
+import { useI18n } from "../i18n/I18nProvider";
+import { LanguageToggle } from "../i18n/LanguageToggle";
 import { signOut } from "../lib/auth";
 
+/** The signed-in layout later specs plug into: header, navigation, account menu. */
 export function Shell({ me }: { me: MeResponse }) {
+  const { t } = useI18n();
+
   return (
     <div className="shell">
       <header className="shell-header">
-        <span className="brand">Mail Router</span>
-        <nav aria-label="Main" className="shell-nav" />
+        <span className="brand">{t("app.name")}</span>
+        <nav aria-label={t("shell.nav")} className="shell-nav" />
         <details className="account-menu">
-          <summary>{me.email}</summary>
+          <summary aria-label={t("shell.accountMenu")}>{me.email}</summary>
           <div className="account-menu-panel">
+            <LanguageToggle />
             <button type="button" onClick={() => signOut()}>
-              Sign out
+              {t("common.signOut")}
             </button>
           </div>
         </details>
       </header>
       <main className="shell-main">
-        <h1>Welcome</h1>
-        <p>Your Instance is running. Domains, inbox and writing arrive in later releases.</p>
+        <h1>{t("shell.home.title")}</h1>
+        <p>{t("shell.home.body")}</p>
       </main>
     </div>
   );

@@ -17,6 +17,7 @@
   "include": [
     "vite.config.ts",
     "drizzle.config.ts",
-    "vitest.config.ts"
+    "vitest.config.ts",
+    "test/support/global-setup.ts"
   ]
 }

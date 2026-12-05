@@ -1,8 +1,8 @@
 import { exportJWK, generateKeyPair, SignJWT, type CryptoKey, type JWK } from "jose";
 import { vi } from "vitest";
+import { TEST_NEON_PROXY_SQL_URL } from "./database";
+import { NEON_AUTH_BASE_URL } from "./neon-auth-config";
 
-/** The Neon Auth URL the tests configure the Worker with (see vitest.config.ts). */
-export const NEON_AUTH_BASE_URL = "https://auth.example.com/neondb/auth";
 export const JWKS_URL = `${NEON_AUTH_BASE_URL}/.well-known/jwks.json`;
 
 const KID = "test-key";
@@ -18,14 +18,15 @@ const trusted = await newKeyPair();
 
 /**
  * Serves the trusted public key from the Instance's JWKS URL, the way Neon Auth would.
- * Every other outbound request fails, so tests never reach the network.
+ * Only the local test database proxy is reachable besides; every other outbound
+ * request fails, so tests never call real Neon Auth, Google or any other service.
  */
 export function stubNeonAuthJwks() {
   const realFetch = globalThis.fetch;
   vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
     const url = input instanceof Request ? input.url : String(input);
     if (url === JWKS_URL) return Response.json({ keys: [trusted.publicJwk] });
-    if (url.startsWith("http://example.com/")) return realFetch(input, init);
+    if (url === TEST_NEON_PROXY_SQL_URL) return realFetch(input, init);
     throw new Error(`Unexpected outbound request in test: ${url}`);
   });
 }

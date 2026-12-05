@@ -1,5 +1,7 @@
 import { defineConfig } from "vitest/config";
 import { cloudflareTest } from "@cloudflare/vitest-plugin";
+import { TEST_DATABASE_URL } from "./test/support/database";
+import { NEON_AUTH_BASE_URL } from "./test/support/neon-auth-config";
 
 export default defineConfig({
   plugins: [
@@ -7,10 +9,15 @@ export default defineConfig({
       wrangler: { configPath: "./wrangler.jsonc" },
       miniflare: {
         bindings: {
-          NEON_AUTH_BASE_URL: "https://auth.example.com/neondb/auth",
+          NEON_AUTH_BASE_URL,
           ALLOWED_EMAILS: "owner@example.com, second@example.com",
+          DATABASE_URL: TEST_DATABASE_URL,
         },
       },
     }),
   ],
+  test: {
+    globalSetup: ["./test/support/global-setup.ts"],
+    setupFiles: ["./test/support/setup.ts"],
+  },
 });

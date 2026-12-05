@@ -27,7 +27,7 @@ describe("access gate", () => {
     const res = await getMe(bearer(await signToken({ sub: "user-123", email: "owner@example.com" })));
 
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ id: "user-123", email: "owner@example.com" });
+    expect(await res.json()).toMatchObject({ id: "user-123", email: "owner@example.com" });
   });
 
   it("rejects a signed-in account that is not on the Allowlist", async () => {

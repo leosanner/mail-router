@@ -84,3 +84,8 @@ button.primary { background: var(--accent); color: var(--accent-text); border-co
   border-radius: 8px;
   box-shadow: 0 6px 24px rgb(0 0 0 / 0.12);
 }
+
+.card-footer { margin-top: 1.5rem; padding-top: 1rem; border-top: 1px solid var(--border); }
+.language-toggle label { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; }
+.language-toggle span { color: var(--muted); font-size: 0.9rem; }
+.language-toggle .error { margin: 0.5rem 0 0; font-size: 0.85rem; }
