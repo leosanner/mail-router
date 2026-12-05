@@ -1,4 +1,4 @@
-import { asc, eq, type InferSelectModel } from "drizzle-orm";
+import { asc, eq, sql, type InferSelectModel } from "drizzle-orm";
 import type { Db } from "./client";
 import { domains } from "./schema";
 
@@ -12,6 +12,11 @@ export async function domainZoneIds(db: Db): Promise<Set<string>> {
 
 export async function listDomains(db: Db): Promise<DomainRow[]> {
   return db.select().from(domains).orderBy(asc(domains.name));
+}
+
+export async function findDomain(db: Db, id: string): Promise<DomainRow | null> {
+  const [row] = await db.select().from(domains).where(eq(domains.id, id));
+  return row ?? null;
 }
 
 export async function findDomainByZoneId(db: Db, zoneId: string): Promise<DomainRow | null> {
@@ -34,4 +39,18 @@ export async function insertDomain(
     })
     .returning();
   return row;
+}
+
+export async function recordEmailRoutingEnabled(db: Db, id: string): Promise<void> {
+  await db
+    .update(domains)
+    .set({ emailRoutingEnabledByMailRouter: true, updatedAt: sql`now()` })
+    .where(eq(domains.id, id));
+}
+
+export async function recordCatchAllSet(db: Db, id: string): Promise<void> {
+  await db
+    .update(domains)
+    .set({ catchAllSetByMailRouter: true, updatedAt: sql`now()` })
+    .where(eq(domains.id, id));
 }

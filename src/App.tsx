@@ -2,6 +2,7 @@ import { BrowserRouter, Navigate, Route, Routes } from "react-router";
 import { I18nProvider, useI18n } from "./i18n/I18nProvider";
 import { OwnerProvider, useOwner } from "./lib/owner";
 import { AccessNotGranted } from "./screens/AccessNotGranted";
+import { DomainPage } from "./screens/DomainPage";
 import { DomainsPage } from "./screens/Domains";
 import { Home } from "./screens/Home";
 import { Shell } from "./screens/Shell";
@@ -30,6 +31,7 @@ function AppRoutes() {
       <Route path="/" element={state.status === "ready" ? <Shell owner={state.owner} /> : <Navigate to={home} replace />}>
         <Route index element={<Home />} />
         <Route path="domains" element={<DomainsPage />} />
+        <Route path="domains/:domainId" element={<DomainPage />} />
       </Route>
       <Route path="*" element={<Navigate to={home} replace />} />
     </Routes>

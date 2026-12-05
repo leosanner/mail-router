@@ -29,6 +29,7 @@ export const domains = pgTable("domains", {
   resendDomainCreatedByMailRouter: boolean("resend_domain_created_by_mail_router").notNull().default(false),
   dmarcRecordId: text("dmarc_record_id"),
   catchAllReplaced: boolean("catch_all_replaced").notNull().default(false),
+  catchAllSetByMailRouter: boolean("catch_all_set_by_mail_router").notNull().default(false),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });

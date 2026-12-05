@@ -14,4 +14,9 @@ export type Bindings = {
   CLOUDFLARE_API_TOKEN?: string;
   /** Cloudflare account id the token's zones belong to. */
   CLOUDFLARE_ACCOUNT_ID?: string;
+  /**
+   * Script name of this Worker, used as the Email Routing catch-all action.
+   * Defaults to the name in wrangler.jsonc (`mail-router`) when unset.
+   */
+  EMAIL_WORKER_NAME?: string;
 };

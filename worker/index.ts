@@ -1,13 +1,33 @@
 import { Hono } from "hono";
 import { createMiddleware } from "hono/factory";
-import type { DomainListResponse, DomainSummary, OwnerProfile, Preferences, ZoneListResponse } from "../shared/api-types";
+import type {
+  DomainDetail,
+  DomainListResponse,
+  DomainSummary,
+  OwnerProfile,
+  Preferences,
+  ReceivingStatus,
+  SetupPlan,
+  ZoneListResponse,
+} from "../shared/api-types";
 import { isLanguage } from "../shared/language";
 import { accessGate, type GateEnv } from "./access-gate";
-import { CloudflareError, listZones } from "./cloudflare/client";
+import type { Bindings } from "./env";
+import { CloudflareError, enableEmailRouting, getCatchAll, getEmailRouting, listZones, setCatchAll } from "./cloudflare/client";
 import { cloudflareSettings } from "./cloudflare/config";
 import { createDb, type Db } from "./db/client";
-import { domainZoneIds, findDomainByZoneId, insertDomain, listDomains, type DomainRow } from "./db/domains";
+import {
+  domainZoneIds,
+  findDomain,
+  findDomainByZoneId,
+  insertDomain,
+  listDomains,
+  recordCatchAllSet,
+  recordEmailRoutingEnabled,
+  type DomainRow,
+} from "./db/domains";
 import { getPreferences, saveLanguage } from "./db/preferences";
+import { emailWorkerName, planReceiving, receivingStatus } from "./setup/receiving";
 
 type AppEnv = GateEnv & { Variables: GateEnv["Variables"] & { db: Db } };
 
@@ -47,8 +67,8 @@ app.get("/zones", database, async (c) => {
   }
 });
 
-/** What the API shows for a Domain before setup computes live statuses. */
-function presentDomain(row: DomainRow): DomainSummary {
+/** What the API shows for a Domain. Receiving is live once the caller has checked Cloudflare. */
+function presentDomain(row: DomainRow, receiving: ReceivingStatus = "not_set_up"): DomainSummary {
   return {
     id: row.id,
     name: row.name,
@@ -56,7 +76,28 @@ function presentDomain(row: DomainRow): DomainSummary {
     sendingRequested: row.sendingRequested,
     rejectUnmatched: row.rejectUnmatched,
     sending: { status: "not_set_up" },
-    receiving: { status: "not_set_up" },
+    receiving: { status: receiving },
+  };
+}
+
+async function liveReceiving(token: string, env: Bindings, row: DomainRow): Promise<ReceivingStatus> {
+  const routing = await getEmailRouting(token, row.cloudflareZoneId);
+  const catchAll = await getCatchAll(token, row.cloudflareZoneId);
+  return receivingStatus({
+    setupRan: row.emailRoutingEnabledByMailRouter || row.catchAllSetByMailRouter,
+    routing,
+    catchAll,
+    workerName: emailWorkerName(env),
+  });
+}
+
+function presentDetail(row: DomainRow, receiving: ReceivingStatus): DomainDetail {
+  return {
+    ...presentDomain(row, receiving),
+    created: {
+      emailRouting: row.emailRoutingEnabledByMailRouter,
+      catchAll: row.catchAllSetByMailRouter,
+    },
   };
 }
 
@@ -94,9 +135,139 @@ app.post("/domains", database, async (c) => {
 });
 
 app.get("/domains", database, async (c) => {
+  const settings = cloudflareSettings(c.env);
+  if ("missing" in settings) return c.json({ error: "instance_misconfigured", settings: settings.missing }, 503);
+
   const rows = await listDomains(c.get("db"));
-  const body: DomainListResponse = { domains: rows.map(presentDomain) };
-  return c.json(body);
+  try {
+    const body: DomainListResponse = {
+      domains: await Promise.all(rows.map(async (row) => presentDomain(row, await liveReceiving(settings.token, c.env, row)))),
+    };
+    return c.json(body);
+  } catch (error) {
+    if (error instanceof CloudflareError) {
+      return c.json({ error: "provider_error", provider: "cloudflare", step: "read_zone", message: error.message }, 502);
+    }
+    throw error;
+  }
+});
+
+app.get("/domains/:id", database, async (c) => {
+  const settings = cloudflareSettings(c.env);
+  if ("missing" in settings) return c.json({ error: "instance_misconfigured", settings: settings.missing }, 503);
+
+  const domain = await findDomain(c.get("db"), c.req.param("id"));
+  if (!domain) return c.json({ error: "not_found" }, 404);
+
+  try {
+    return c.json(presentDetail(domain, await liveReceiving(settings.token, c.env, domain)));
+  } catch (error) {
+    if (error instanceof CloudflareError) {
+      return c.json({ error: "provider_error", provider: "cloudflare", step: "read_zone", message: error.message }, 502);
+    }
+    throw error;
+  }
+});
+
+app.get("/domains/:id/setup-plan", database, async (c) => {
+  const settings = cloudflareSettings(c.env);
+  if ("missing" in settings) return c.json({ error: "instance_misconfigured", settings: settings.missing }, 503);
+
+  const domain = await findDomain(c.get("db"), c.req.param("id"));
+  if (!domain) return c.json({ error: "not_found" }, 404);
+
+  try {
+    const routing = await getEmailRouting(settings.token, domain.cloudflareZoneId);
+    const catchAll = await getCatchAll(settings.token, domain.cloudflareZoneId);
+    const body: SetupPlan = {
+      changes: planReceiving({ routing, catchAll, workerName: emailWorkerName(c.env) }),
+    };
+    return c.json(body);
+  } catch (error) {
+    if (error instanceof CloudflareError) {
+      return c.json({ error: "provider_error", provider: "cloudflare", step: "read_zone", message: error.message }, 502);
+    }
+    throw error;
+  }
+});
+
+app.post("/domains/:id/setup", database, async (c) => {
+  const settings = cloudflareSettings(c.env);
+  if ("missing" in settings) return c.json({ error: "instance_misconfigured", settings: settings.missing }, 503);
+
+  const body: unknown = await c.req.json().catch(() => null);
+  const confirm = typeof body === "object" && body !== null ? (body as { confirm?: unknown }).confirm : undefined;
+  if (!Array.isArray(confirm) || confirm.some((id) => typeof id !== "string")) {
+    return c.json({ error: "invalid_request" }, 400);
+  }
+
+  const domain = await findDomain(c.get("db"), c.req.param("id"));
+  if (!domain) return c.json({ error: "not_found" }, 404);
+
+  const workerName = emailWorkerName(c.env);
+  let routing;
+  let catchAll;
+  try {
+    routing = await getEmailRouting(settings.token, domain.cloudflareZoneId);
+    catchAll = await getCatchAll(settings.token, domain.cloudflareZoneId);
+  } catch (error) {
+    if (error instanceof CloudflareError) {
+      return c.json({ error: "provider_error", provider: "cloudflare", step: "read_zone", message: error.message }, 502);
+    }
+    throw error;
+  }
+
+  const changes = planReceiving({ routing, catchAll, workerName });
+  const confirmed = new Set(confirm);
+  const missing = changes.filter((change) => change.requiresConfirmation && !confirmed.has(change.id));
+  if (missing.length > 0) return c.json({ error: "confirmation_required", changes: missing }, 409);
+
+  const db = c.get("db");
+  try {
+    if (changes.some((change) => change.id === "email-routing" && change.action !== "keep")) {
+      await enableEmailRouting(settings.token, domain.cloudflareZoneId);
+      await recordEmailRoutingEnabled(db, domain.id);
+    }
+  } catch (error) {
+    if (error instanceof CloudflareError) {
+      return c.json(
+        { error: "provider_error", provider: "cloudflare", step: "enable_email_routing", message: error.message },
+        502,
+      );
+    }
+    throw error;
+  }
+
+  try {
+    if (changes.some((change) => change.id === "catch-all" && change.action !== "keep")) {
+      await setCatchAll(settings.token, domain.cloudflareZoneId, workerName);
+      await recordCatchAllSet(db, domain.id);
+    }
+  } catch (error) {
+    if (error instanceof CloudflareError) {
+      return c.json({ error: "provider_error", provider: "cloudflare", step: "set_catch_all", message: error.message }, 502);
+    }
+    throw error;
+  }
+
+  const updated = await findDomain(db, domain.id);
+  if (!updated) return c.json({ error: "not_found" }, 404);
+  try {
+    const liveRouting = await getEmailRouting(settings.token, updated.cloudflareZoneId);
+    const liveCatchAll = await getCatchAll(settings.token, updated.cloudflareZoneId);
+    const status = receivingStatus({
+      setupRan: updated.emailRoutingEnabledByMailRouter || updated.catchAllSetByMailRouter,
+      routing: liveRouting,
+      catchAll: liveCatchAll,
+      workerName,
+    });
+    return c.json(presentDetail(updated, status));
+  } catch (error) {
+    if (error instanceof CloudflareError) {
+      return c.json({ error: "provider_error", provider: "cloudflare", step: "read_zone", message: error.message }, 502);
+    }
+    throw error;
+  }
 });
 
 app.get("/me", database, async (c) => {
@@ -116,4 +287,15 @@ app.patch("/me/preferences", database, async (c) => {
 
 app.notFound((c) => c.json({ error: "not_found" }, 404));
 
-export default app satisfies ExportedHandler<Env>;
+/**
+ * Spec 3 replaces this: until then every inbound message is rejected, so a
+ * Domain that already routes mail here does not swallow it silently.
+ */
+const handler = {
+  fetch: app.fetch,
+  email(message: ForwardableEmailMessage, _env: Env, _ctx: ExecutionContext) {
+    message.setReject("This address is not accepting mail yet.");
+  },
+} satisfies ExportedHandler<Env>;
+
+export default handler;

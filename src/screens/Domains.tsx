@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useState } from "react";
+import { Link } from "react-router";
 import type { DomainListResponse, DomainSummary, ZoneListResponse, ZoneSummary } from "../../shared/api-types";
 import { useI18n } from "../i18n/I18nProvider";
 import type { MessageKey } from "../i18n/catalogues";
 import { api, ApiError } from "../lib/api";
+import { receivingStatusKey } from "./receiving-status";
 
 const settingExplanation: Record<string, MessageKey> = {
   CLOUDFLARE_API_TOKEN: "domains.config.cloudflareApiToken",
@@ -38,7 +40,13 @@ export function DomainsPage() {
         }
         throw error;
       }
-    } catch {
+    } catch (error: unknown) {
+      if (error instanceof ApiError && error.code === "instance_misconfigured") {
+        setDomains([]);
+        setZones([]);
+        setMissingSettings(error.settings);
+        return;
+      }
       setLoadError(true);
     }
   }, []);
@@ -113,13 +121,15 @@ export function DomainsPage() {
         <ul className="domain-list">
           {domains.map((domain) => (
             <li key={domain.id} className="domain-row">
-              <span className="domain-name">{domain.name}</span>
+              <Link className="domain-name" to={`/domains/${domain.id}`}>
+                {domain.name}
+              </Link>
               <span className="domain-statuses">
                 <span>
                   {t("domains.sending")}: <strong>{t("domains.status.not_set_up")}</strong>
                 </span>
                 <span>
-                  {t("domains.receiving")}: <strong>{t("domains.status.not_set_up")}</strong>
+                  {t("domains.receiving")}: <strong>{t(receivingStatusKey(domain.receiving.status))}</strong>
                 </span>
               </span>
             </li>

@@ -26,7 +26,9 @@ export type ZoneSummary = {
 
 export type ZoneListResponse = { zones: ZoneSummary[] };
 
-/** Sending and Receiving before Domain setup exists. Later tickets widen `status`. */
+export type ReceivingStatus = "not_set_up" | "active" | "needs_attention";
+
+/** Sending stays "not set up" until Sending setup exists. */
 export type DomainSummary = {
   id: string;
   name: string;
@@ -34,12 +36,29 @@ export type DomainSummary = {
   sendingRequested: boolean;
   rejectUnmatched: boolean;
   sending: { status: "not_set_up" };
-  receiving: { status: "not_set_up" };
+  receiving: { status: ReceivingStatus };
+};
+
+/** A Domain plus what Mail Router itself created, as removal later relies on it. */
+export type DomainDetail = DomainSummary & {
+  created: { emailRouting: boolean; catchAll: boolean };
 };
 
 export type CreateDomainRequest = { zoneId: string; sending: boolean };
 
 export type DomainListResponse = { domains: DomainSummary[] };
+
+export type SetupAction = "create" | "keep" | "change" | "delete";
+
+/** One step of a Domain setup plan. `kind` is what the UI translates. */
+export type SetupChange = {
+  id: string;
+  kind: "email_routing" | "catch_all";
+  action: SetupAction;
+  requiresConfirmation: boolean;
+};
+
+export type SetupPlan = { changes: SetupChange[] };
 
 /** Stable error codes the /api returns in `{ error }`. */
 export type ApiErrorCode =
@@ -50,7 +69,8 @@ export type ApiErrorCode =
   | "not_found"
   | "not_a_zone"
   | "domain_exists"
-  | "provider_error";
+  | "provider_error"
+  | "confirmation_required";
 
 /** `instance_misconfigured` names the settings the Owner still has to set. */
 export type MisconfiguredResponse = {

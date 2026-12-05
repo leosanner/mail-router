@@ -2,7 +2,10 @@ const API = "https://api.cloudflare.com/client/v4";
 
 /** A Cloudflare API call failed. `message` is the provider's own wording. */
 export class CloudflareError extends Error {
-  constructor(message: string) {
+  constructor(
+    message: string,
+    readonly status: number,
+  ) {
     super(message);
     this.name = "CloudflareError";
   }
@@ -21,7 +24,7 @@ async function cf<T>(token: string, path: string, init: RequestInit = {}): Promi
   const res = await fetch(`${API}${path}`, { ...init, headers });
   const body = (await res.json().catch(() => null)) as CfEnvelope<T> | null;
   if (!body?.success) {
-    throw new CloudflareError(body?.errors?.[0]?.message ?? `Cloudflare request failed (${res.status})`);
+    throw new CloudflareError(body?.errors?.[0]?.message ?? `Cloudflare request failed (${res.status})`, res.status);
   }
   return body;
 }
@@ -41,4 +44,48 @@ export async function listZones(token: string, accountId: string): Promise<Cloud
     page += 1;
   }
   return zones;
+}
+
+export type EmailRoutingSettings = {
+  enabled: boolean;
+  status: "ready" | "unconfigured" | "misconfigured" | "misconfigured/locked" | "unlocked";
+};
+
+export async function getEmailRouting(token: string, zoneId: string): Promise<EmailRoutingSettings> {
+  const body = await cf<EmailRoutingSettings>(token, `/zones/${zoneId}/email/routing/dns`);
+  return { enabled: body.result.enabled, status: body.result.status };
+}
+
+export type CatchAllRule = {
+  enabled: boolean;
+  actions: { type: string; value: string[] }[];
+};
+
+/** The zone's catch-all rule, or null when Email Routing has none yet. */
+export async function getCatchAll(token: string, zoneId: string): Promise<CatchAllRule | null> {
+  try {
+    const body = await cf<CatchAllRule>(token, `/zones/${zoneId}/email/routing/rules/catch_all`);
+    return { enabled: body.result.enabled, actions: body.result.actions };
+  } catch (error) {
+    if (error instanceof CloudflareError && error.status === 404) return null;
+    throw error;
+  }
+}
+
+export async function enableEmailRouting(token: string, zoneId: string): Promise<void> {
+  await cf(token, `/zones/${zoneId}/email/routing/dns`, { method: "POST" });
+}
+
+/** Points the zone's catch-all rule at this Worker. Creates the rule when Email Routing has none. */
+export async function setCatchAll(token: string, zoneId: string, workerName: string): Promise<void> {
+  await cf(token, `/zones/${zoneId}/email/routing/rules/catch_all`, {
+    method: "PUT",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      name: "Mail Router",
+      enabled: true,
+      matchers: [{ type: "all" }],
+      actions: [{ type: "worker", value: [workerName] }],
+    }),
+  });
 }

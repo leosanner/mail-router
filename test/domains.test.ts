@@ -4,7 +4,15 @@ import { sql } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import worker from "../worker/index";
 import { createDb } from "../worker/db/client";
-import { resetFakeCloudflare, seedZones } from "./support/fake-cloudflare";
+import {
+  failNextCloudflare,
+  resetFakeCloudflare,
+  seedZones,
+  setZoneCatchAll,
+  setZoneRouting,
+  unlockRoutingRecords,
+  zoneSnapshot,
+} from "./support/fake-cloudflare";
 import { signToken, stubNeonAuthJwks } from "./support/neon-auth";
 
 async function call(path: string, init: RequestInit = {}) {
@@ -165,5 +173,186 @@ describe("Domains", () => {
 
     expect(res.status).toBe(503);
     expect(await res.json()).toEqual({ error: "instance_misconfigured", settings });
+  });
+});
+
+describe("Receiving setup", () => {
+  async function addExampleDomain() {
+    seedZones([{ id: "zone-example-com", name: "example.com" }]);
+    const res = await postDomain({ zoneId: "zone-example-com", sending: false });
+    expect(res.status).toBe(201);
+    return (await res.json()) as { id: string };
+  }
+
+  it("plans Email Routing and a catch-all for a fresh zone, with nothing to confirm", async () => {
+    const domain = await addExampleDomain();
+
+    const res = await call(`/domains/${domain.id}/setup-plan`);
+
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({
+      changes: [
+        { id: "email-routing", kind: "email_routing", action: "create", requiresConfirmation: false },
+        { id: "catch-all", kind: "catch_all", action: "create", requiresConfirmation: false },
+      ],
+    });
+  });
+
+  it("turns on Email Routing and points the catch-all at this Worker", async () => {
+    const domain = await addExampleDomain();
+
+    const res = await call(`/domains/${domain.id}/setup`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ confirm: [] }),
+    });
+
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({
+      id: domain.id,
+      receiving: { status: "active" },
+      created: { emailRouting: true, catchAll: true },
+    });
+    expect(zoneSnapshot("zone-example-com")).toMatchObject({
+      routing: { enabled: true, status: "ready" },
+      records: expect.arrayContaining([
+        expect.objectContaining({ type: "MX", name: "example.com", content: "route1.mx.cloudflare.net", locked: true }),
+        expect.objectContaining({ type: "MX", name: "example.com", content: "route2.mx.cloudflare.net", locked: true }),
+        expect.objectContaining({ type: "MX", name: "example.com", content: "route3.mx.cloudflare.net", locked: true }),
+        expect.objectContaining({
+          type: "TXT",
+          name: "example.com",
+          content: "v=spf1 include:_spf.mx.cloudflare.net ~all",
+          locked: true,
+        }),
+        expect.objectContaining({
+          type: "TXT",
+          name: "cf2024-1._domainkey.example.com",
+          content: "v=DKIM1; k=rsa; p=cloudflare-email-routing",
+          locked: true,
+        }),
+      ]),
+      catchAll: {
+        enabled: true,
+        name: "Mail Router",
+        matchers: [{ type: "all" }],
+        actions: [{ type: "worker", value: ["mail-router"] }],
+      },
+    });
+  });
+
+  async function setUp(domainId: string) {
+    const res = await call(`/domains/${domainId}/setup`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ confirm: [] }),
+    });
+    expect(res.status).toBe(200);
+    return res;
+  }
+
+  it("changes nothing when Receiving is already set up", async () => {
+    const domain = await addExampleDomain();
+    await setUp(domain.id);
+    const before = zoneSnapshot("zone-example-com");
+
+    const plan = await call(`/domains/${domain.id}/setup-plan`);
+    expect(await plan.json()).toEqual({
+      changes: [
+        { id: "email-routing", kind: "email_routing", action: "keep", requiresConfirmation: false },
+        { id: "catch-all", kind: "catch_all", action: "keep", requiresConfirmation: false },
+      ],
+    });
+
+    await setUp(domain.id);
+    expect(zoneSnapshot("zone-example-com")).toEqual(before);
+  });
+
+  it("names the failed step and completes when setup is run again", async () => {
+    const domain = await addExampleDomain();
+    failNextCloudflare({
+      method: "PUT",
+      path: "/email/routing/rules/catch_all",
+      code: 9000,
+      message: "rule write failed",
+    });
+
+    const failed = await call(`/domains/${domain.id}/setup`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ confirm: [] }),
+    });
+
+    expect(failed.status).toBe(502);
+    expect(await failed.json()).toEqual({
+      error: "provider_error",
+      provider: "cloudflare",
+      step: "set_catch_all",
+      message: "rule write failed",
+    });
+    expect(zoneSnapshot("zone-example-com")?.catchAll).toBeNull();
+
+    const again = await setUp(domain.id);
+    expect(await again.json()).toMatchObject({
+      receiving: { status: "active" },
+      created: { emailRouting: true, catchAll: true },
+    });
+  });
+
+  it("reports Receiving as not set up, active, or needs attention", async () => {
+    const domain = await addExampleDomain();
+
+    const before = await call(`/domains/${domain.id}`);
+    expect(before.status).toBe(200);
+    expect(await before.json()).toMatchObject({ receiving: { status: "not_set_up" } });
+
+    await setUp(domain.id);
+    const active = await call(`/domains/${domain.id}`);
+    expect(await active.json()).toMatchObject({ receiving: { status: "active" }, created: { emailRouting: true, catchAll: true } });
+
+    setZoneRouting("zone-example-com", { enabled: false, status: "unconfigured" });
+    expect(await (await call(`/domains/${domain.id}`)).json()).toMatchObject({ receiving: { status: "needs_attention" } });
+
+    setZoneRouting("zone-example-com", { enabled: true, status: "ready" });
+    setZoneCatchAll("zone-example-com", {
+      enabled: false,
+      name: "Old rule",
+      matchers: [{ type: "all" }],
+      actions: [{ type: "drop", value: [] }],
+    });
+    expect(await (await call(`/domains/${domain.id}`)).json()).toMatchObject({ receiving: { status: "needs_attention" } });
+
+    setZoneCatchAll("zone-example-com", {
+      enabled: true,
+      name: "Mail Router",
+      matchers: [{ type: "all" }],
+      actions: [{ type: "worker", value: ["mail-router"] }],
+    });
+    unlockRoutingRecords("zone-example-com");
+    expect(await (await call(`/domains/${domain.id}`)).json()).toMatchObject({ receiving: { status: "needs_attention" } });
+  });
+
+  it("turns Email Routing back on when it was switched off after setup", async () => {
+    const domain = await addExampleDomain();
+    await setUp(domain.id);
+    setZoneRouting("zone-example-com", { enabled: false, status: "unconfigured" });
+
+    await setUp(domain.id);
+
+    expect(zoneSnapshot("zone-example-com")?.routing).toEqual({ enabled: true, status: "ready" });
+    expect(await (await call(`/domains/${domain.id}`)).json()).toMatchObject({ receiving: { status: "active" } });
+  });
+
+  it("locks Email Routing's records again when they were unlocked", async () => {
+    const domain = await addExampleDomain();
+    await setUp(domain.id);
+    unlockRoutingRecords("zone-example-com");
+
+    await setUp(domain.id);
+
+    const zone = zoneSnapshot("zone-example-com");
+    expect(zone?.routing).toEqual({ enabled: true, status: "ready" });
+    expect(zone?.records.every((record) => record.locked)).toBe(true);
+    expect(await (await call(`/domains/${domain.id}`)).json()).toMatchObject({ receiving: { status: "active" } });
   });
 });

@@ -1,23 +1,92 @@
 /**
  * In-memory Cloudflare the Worker's outbound requests hit during tests.
- * Starts with zones only; later Domain setup tickets add DNS, Email Routing
- * and destination addresses. State is per test: call `resetFakeCloudflare`.
+ * Zones, DNS, Email Routing and (later) destination addresses. State is per
+ * test: call `resetFakeCloudflare` first.
  */
 
 export type FakeZone = { id: string; name: string };
 
-type State = {
-  zones: FakeZone[];
+export type RoutingStatus = "ready" | "unconfigured" | "misconfigured" | "misconfigured/locked" | "unlocked";
+
+export type FakeDnsRecord = {
+  id: string;
+  type: string;
+  name: string;
+  content: string;
+  priority?: number;
+  ttl: number;
+  locked: boolean;
+  /** Set when Email Routing created the record, so disable can remove it. */
+  managedByEmailRouting: boolean;
 };
 
-const state: State = { zones: [] };
+export type FakeCatchAll = {
+  enabled: boolean;
+  name: string;
+  matchers: { type: string }[];
+  actions: { type: string; value: string[] }[];
+};
+
+type Zone = FakeZone & {
+  records: FakeDnsRecord[];
+  routing: { enabled: boolean; status: RoutingStatus };
+  catchAll: FakeCatchAll | null;
+};
+
+type Failure = { method: string; path: string; code: number; message: string };
+
+const state: { zones: Zone[]; failure: Failure | null } = { zones: [], failure: null };
+
+function freshZone(zone: FakeZone): Zone {
+  return { id: zone.id, name: zone.name, records: [], routing: { enabled: false, status: "unconfigured" }, catchAll: null };
+}
 
 export function resetFakeCloudflare() {
   state.zones = [];
+  state.failure = null;
 }
 
 export function seedZones(zones: FakeZone[]) {
-  state.zones = zones.map((zone) => ({ ...zone }));
+  state.zones = zones.map(freshZone);
+}
+
+/** The next matching request fails once, the way a provider error mid-setup does. */
+export function failNextCloudflare(failure: Failure) {
+  state.failure = failure;
+}
+
+export function zoneSnapshot(zoneId: string) {
+  const zone = state.zones.find((candidate) => candidate.id === zoneId);
+  if (!zone) return null;
+  return {
+    routing: { ...zone.routing },
+    records: zone.records.map((record) => ({ ...record })),
+    catchAll: zone.catchAll ? structuredClone(zone.catchAll) : null,
+  };
+}
+
+/** Simulates a change made in the Cloudflare dashboard after setup. */
+export function setZoneRouting(zoneId: string, routing: { enabled: boolean; status: RoutingStatus }) {
+  const zone = zoneOrThrow(zoneId);
+  zone.routing = { ...routing };
+}
+
+export function setZoneCatchAll(zoneId: string, catchAll: FakeCatchAll | null) {
+  zoneOrThrow(zoneId).catchAll = catchAll ? structuredClone(catchAll) : null;
+}
+
+export function unlockRoutingRecords(zoneId: string) {
+  const zone = zoneOrThrow(zoneId);
+  zone.routing.status = "unlocked";
+  for (const record of zone.records) {
+    if (record.managedByEmailRouting) record.locked = false;
+  }
+}
+
+function zoneOrThrow(zoneId: string): Zone {
+  const zone = state.zones.find((candidate) => candidate.id === zoneId);
+  if (!zone) throw new Error(`Test seeded no Cloudflare zone ${zoneId}`);
+  return zone;
 }
 
 type CfError = { code: number; message: string };
@@ -36,13 +105,89 @@ function cfFailure(status: number, error: CfError): Response {
   return Response.json({ success: false, errors: [error], messages: [], result: null }, { status });
 }
 
-/** Handles `https://api.cloudflare.com/client/v4/...` the way the real API would for the seeded state. */
-export function handleCloudflare(request: Request): Response {
+const ROUTING_MX = ["route1.mx.cloudflare.net", "route2.mx.cloudflare.net", "route3.mx.cloudflare.net"];
+const ROUTING_DKIM = "v=DKIM1; k=rsa; p=cloudflare-email-routing";
+
+function recordId() {
+  return `rec-${crypto.randomUUID()}`;
+}
+
+/** What Cloudflare's Email Routing DNS endpoint creates, and locks, on enable. */
+function enableRouting(zone: Zone): Response {
+  const foreignMx = zone.records.some(
+    (record) =>
+      record.type === "MX" &&
+      record.name === zone.name &&
+      !record.content.endsWith(".mx.cloudflare.net"),
+  );
+  if (foreignMx) {
+    return cfFailure(400, { code: 2008, message: "Non-Cloudflare MX records exist" });
+  }
+
+  if (!zone.records.some((record) => record.type === "TXT" && record.name === zone.name && record.content.includes("v=spf1"))) {
+    zone.records.push({
+      id: recordId(),
+      type: "TXT",
+      name: zone.name,
+      content: "v=spf1 include:_spf.mx.cloudflare.net ~all",
+      ttl: 1,
+      locked: true,
+      managedByEmailRouting: true,
+    });
+  }
+  for (const [index, content] of ROUTING_MX.entries()) {
+    if (!zone.records.some((record) => record.type === "MX" && record.name === zone.name && record.content === content)) {
+      zone.records.push({
+        id: recordId(),
+        type: "MX",
+        name: zone.name,
+        content,
+        priority: (index + 1) * 10,
+        ttl: 1,
+        locked: true,
+        managedByEmailRouting: true,
+      });
+    }
+  }
+  const dkimName = `cf2024-1._domainkey.${zone.name}`;
+  if (!zone.records.some((record) => record.type === "TXT" && record.name === dkimName)) {
+    zone.records.push({
+      id: recordId(),
+      type: "TXT",
+      name: dkimName,
+      content: ROUTING_DKIM,
+      ttl: 1,
+      locked: true,
+      managedByEmailRouting: true,
+    });
+  }
+
+  for (const record of zone.records) {
+    if (record.managedByEmailRouting) record.locked = true;
+  }
+  zone.routing = { enabled: true, status: "ready" };
+  return cf({ id: `routing-${zone.id}`, name: zone.name, enabled: true, status: "ready" });
+}
+
+function disableRouting(zone: Zone): Response {
+  zone.records = zone.records.filter((record) => !record.managedByEmailRouting);
+  zone.routing = { enabled: false, status: "unconfigured" };
+  return cf({ id: `routing-${zone.id}`, name: zone.name, enabled: false, status: "unconfigured" });
+}
+
+/** Handles `https://api.cloudflare.com/client/v4/...` for the seeded state. */
+export async function handleCloudflare(request: Request): Promise<Response> {
   const url = new URL(request.url);
   const path = url.pathname.replace(/^\/client\/v4/, "");
 
   if (!request.headers.get("authorization")?.startsWith("Bearer ")) {
     return cfFailure(403, { code: 10000, message: "Authentication error" });
+  }
+
+  if (state.failure && request.method === state.failure.method && path.includes(state.failure.path)) {
+    const failure = state.failure;
+    state.failure = null;
+    return cfFailure(400, { code: failure.code, message: failure.message });
   }
 
   if (request.method === "GET" && path === "/zones") {
@@ -64,5 +209,38 @@ export function handleCloudflare(request: Request): Response {
     );
   }
 
+  const routing = path.match(/^\/zones\/([^/]+)\/email\/routing\/dns$/);
+  if (routing) {
+    const zone = state.zones.find((candidate) => candidate.id === routing[1]);
+    if (!zone) return cfFailure(404, { code: 7003, message: "Zone not found" });
+    if (request.method === "GET") {
+      return cf({ id: `routing-${zone.id}`, name: zone.name, enabled: zone.routing.enabled, status: zone.routing.status });
+    }
+    if (request.method === "POST") return enableRouting(zone);
+    if (request.method === "DELETE") return disableRouting(zone);
+  }
+
+  const catchAll = path.match(/^\/zones\/([^/]+)\/email\/routing\/rules\/catch_all$/);
+  if (catchAll) {
+    const zone = state.zones.find((candidate) => candidate.id === catchAll[1]);
+    if (!zone) return cfFailure(404, { code: 7003, message: "Zone not found" });
+    if (request.method === "GET") {
+      if (!zone.catchAll) return cfFailure(404, { code: 1004, message: "Catch-all rule not found" });
+      return cf(zone.catchAll);
+    }
+    if (request.method === "PUT") return putCatchAll(zone, request);
+  }
+
   return cfFailure(404, { code: 7003, message: `No fake Cloudflare route for ${request.method} ${path}` });
+}
+
+async function putCatchAll(zone: Zone, request: Request): Promise<Response> {
+  const body = (await request.json()) as FakeCatchAll;
+  zone.catchAll = {
+    enabled: body.enabled,
+    name: body.name,
+    matchers: body.matchers,
+    actions: body.actions,
+  };
+  return cf(zone.catchAll);
 }
