@@ -125,5 +125,6 @@ a.domain-name { text-decoration: none; }
 a.domain-name:hover { text-decoration: underline; }
 .plan { margin: 0 0 1rem; padding-left: 1.25rem; }
 .plan li { margin: 0.35rem 0; }
+.plan .checkbox { padding-bottom: 0; }
 .domain-statuses { display: flex; gap: 1.5rem; color: var(--muted); font-size: 0.9rem; }
 .domain-statuses strong { color: var(--text); font-weight: 500; }

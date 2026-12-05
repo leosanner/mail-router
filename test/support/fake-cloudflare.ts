@@ -50,6 +50,26 @@ export function seedZones(zones: FakeZone[]) {
   state.zones = zones.map(freshZone);
 }
 
+/** DNS that already exists on a zone before Domain setup runs. */
+export function seedDns(
+  zoneId: string,
+  records: { type: string; name: string; content: string; priority?: number }[],
+) {
+  const zone = zoneOrThrow(zoneId);
+  for (const record of records) {
+    zone.records.push({
+      id: recordId(),
+      type: record.type,
+      name: record.name,
+      content: record.content,
+      ...(record.priority === undefined ? {} : { priority: record.priority }),
+      ttl: 1,
+      locked: false,
+      managedByEmailRouting: false,
+    });
+  }
+}
+
 /** The next matching request fails once, the way a provider error mid-setup does. */
 export function failNextCloudflare(failure: Failure) {
   state.failure = failure;
@@ -220,6 +240,27 @@ export async function handleCloudflare(request: Request): Promise<Response> {
     if (request.method === "DELETE") return disableRouting(zone);
   }
 
+  const dnsOne = path.match(/^\/zones\/([^/]+)\/dns_records\/([^/]+)$/);
+  if (dnsOne) {
+    const zone = state.zones.find((candidate) => candidate.id === dnsOne[1]);
+    if (!zone) return cfFailure(404, { code: 7003, message: "Zone not found" });
+    const record = zone.records.find((candidate) => candidate.id === dnsOne[2]);
+    if (!record) return cfFailure(404, { code: 81044, message: "DNS record not found" });
+    if (request.method === "DELETE") {
+      zone.records = zone.records.filter((candidate) => candidate.id !== record.id);
+      return cf({ id: record.id });
+    }
+    if (request.method === "PATCH") return patchDns(record, request);
+  }
+
+  const dnsList = path.match(/^\/zones\/([^/]+)\/dns_records$/);
+  if (dnsList) {
+    const zone = state.zones.find((candidate) => candidate.id === dnsList[1]);
+    if (!zone) return cfFailure(404, { code: 7003, message: "Zone not found" });
+    if (request.method === "GET") return cf(zone.records.map(publicDns), { page: 1, per_page: 100, total_pages: 1, count: zone.records.length, total_count: zone.records.length });
+    if (request.method === "POST") return createDns(zone, request);
+  }
+
   const catchAll = path.match(/^\/zones\/([^/]+)\/email\/routing\/rules\/catch_all$/);
   if (catchAll) {
     const zone = state.zones.find((candidate) => candidate.id === catchAll[1]);
@@ -232,6 +273,39 @@ export async function handleCloudflare(request: Request): Promise<Response> {
   }
 
   return cfFailure(404, { code: 7003, message: `No fake Cloudflare route for ${request.method} ${path}` });
+}
+
+function publicDns(record: FakeDnsRecord) {
+  return {
+    id: record.id,
+    type: record.type,
+    name: record.name,
+    content: record.content,
+    ttl: record.ttl,
+    ...(record.priority === undefined ? {} : { priority: record.priority }),
+  };
+}
+
+async function createDns(zone: Zone, request: Request): Promise<Response> {
+  const body = (await request.json()) as { type: string; name: string; content: string; ttl?: number; priority?: number };
+  const record: FakeDnsRecord = {
+    id: recordId(),
+    type: body.type,
+    name: body.name,
+    content: body.content,
+    ttl: body.ttl ?? 1,
+    locked: false,
+    managedByEmailRouting: false,
+    ...(body.priority === undefined ? {} : { priority: body.priority }),
+  };
+  zone.records.push(record);
+  return cf(publicDns(record));
+}
+
+async function patchDns(record: FakeDnsRecord, request: Request): Promise<Response> {
+  const body = (await request.json()) as { content?: string };
+  if (typeof body.content === "string") record.content = body.content;
+  return cf(publicDns(record));
 }
 
 async function putCatchAll(zone: Zone, request: Request): Promise<Response> {

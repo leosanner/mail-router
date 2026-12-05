@@ -42,6 +42,18 @@ export const ptBR: Record<MessageKey, string> = {
   "domains.plan.emailRouting.keep": "O Email Routing já está ligado, com os registros MX, SPF e DKIM.",
   "domains.plan.catchAll.create": "Apontar a regra catch-all para este Worker, para o correio de entrada chegar aqui.",
   "domains.plan.catchAll.keep": "A regra catch-all já envia o correio de entrada para este Worker.",
+  "domains.plan.catchAll.changeForward":
+    "Substituir a regra catch-all que encaminha para {target}. Esse comportamento acaba, e a regra anterior não pode ser restaurada.",
+  "domains.plan.catchAll.changeOther":
+    "Substituir a regra catch-all. O que ela faz hoje acaba, e a regra anterior não pode ser restaurada.",
+  "domains.plan.dns.deleteMx":
+    "Apagar o registro MX que aponta para {content}. Esse provedor deixa de receber o correio deste Domínio.",
+  "domains.plan.dns.changeSpf":
+    "Incluir include:_spf.mx.cloudflare.net no registro SPF que já existe, mantendo o resto. Hoje ele é: {content}.",
+  "domains.plan.dns.keepMx": "Deixar o registro MX {content} como está.",
+  "domains.plan.dns.keepSpf": "Deixar o registro SPF como está: {content}.",
+  "domains.plan.dmarc.create": "Adicionar um registro DMARC só de monitoramento: v=DMARC1; p=none.",
+  "domains.plan.dmarc.keep": "Não mexer no registro DMARC que já existe ({content}).",
   "domains.error.setup": "A configuração do Domínio falhou.",
   "domains.error.notFound": "Esse Domínio não foi encontrado.",
   "domains.add.zone": "Zona da Cloudflare",

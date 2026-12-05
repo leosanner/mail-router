@@ -13,7 +13,24 @@ const planText: Record<string, MessageKey> = {
   "catch_all.keep": "domains.plan.catchAll.keep",
 };
 
+function fill(template: string, values: Record<string, string>): string {
+  return template.replace(/\{(\w+)\}/g, (_, name: string) => values[name] ?? "");
+}
+
 function changeText(change: SetupChange, t: (key: MessageKey) => string): string {
+  const content = change.record?.content ?? "";
+  if (change.kind === "dns" && change.action === "delete") return fill(t("domains.plan.dns.deleteMx"), { content });
+  if (change.kind === "dns" && change.action === "change") return fill(t("domains.plan.dns.changeSpf"), { content });
+  if (change.kind === "dns" && change.action === "keep") {
+    const key = change.record?.type === "MX" ? "domains.plan.dns.keepMx" : "domains.plan.dns.keepSpf";
+    return fill(t(key), { content });
+  }
+  if (change.kind === "dmarc" && change.action === "create") return t("domains.plan.dmarc.create");
+  if (change.kind === "dmarc") return fill(t("domains.plan.dmarc.keep"), { content });
+  if (change.kind === "catch_all" && change.action === "change" && change.catchAll?.type === "forward") {
+    return fill(t("domains.plan.catchAll.changeForward"), { target: change.catchAll.value.join(", ") });
+  }
+  if (change.kind === "catch_all" && change.action === "change") return t("domains.plan.catchAll.changeOther");
   const key = planText[`${change.kind}.${change.action}`];
   return key ? t(key) : change.id;
 }
@@ -28,6 +45,7 @@ export function DomainPage() {
   const [loadError, setLoadError] = useState<MessageKey | null>(null);
   const [setupError, setSetupError] = useState<string | null>(null);
   const [applying, setApplying] = useState(false);
+  const [confirmed, setConfirmed] = useState<string[]>([]);
 
   const load = useCallback(async () => {
     setLoadError(null);
@@ -39,6 +57,7 @@ export function DomainPage() {
       ]);
       setDomain(detail);
       setPlan(setupPlan.changes);
+      setConfirmed([]);
     } catch (error: unknown) {
       if (error instanceof ApiError && error.code === "instance_misconfigured") {
         setMissingSettings(error.settings);
@@ -58,7 +77,7 @@ export function DomainPage() {
     try {
       const updated = await api<DomainDetail>(`/domains/${domainId}/setup`, {
         method: "POST",
-        body: JSON.stringify({ confirm: [] }),
+        body: JSON.stringify({ confirm: confirmed }),
       });
       setDomain(updated);
       const setupPlan = await api<SetupPlan>(`/domains/${domainId}/setup-plan`);
@@ -102,10 +121,32 @@ export function DomainPage() {
               <h2>{t("domains.plan.title")}</h2>
               <ul className="plan">
                 {plan.map((change) => (
-                  <li key={change.id}>{changeText(change, t)}</li>
+                  <li key={change.id}>
+                    {change.requiresConfirmation ? (
+                      <label className="checkbox">
+                        <input
+                          type="checkbox"
+                          checked={confirmed.includes(change.id)}
+                          onChange={(event) =>
+                            setConfirmed((current) =>
+                              event.target.checked ? [...current, change.id] : current.filter((id) => id !== change.id),
+                            )
+                          }
+                        />
+                        {changeText(change, t)}
+                      </label>
+                    ) : (
+                      changeText(change, t)
+                    )}
+                  </li>
                 ))}
               </ul>
-              <button type="button" className="primary" disabled={applying} onClick={() => void apply()}>
+              <button
+                type="button"
+                className="primary"
+                disabled={applying || plan.some((change) => change.requiresConfirmation && !confirmed.includes(change.id))}
+                onClick={() => void apply()}
+              >
                 {applying ? t("domains.plan.applying") : t("domains.plan.apply")}
               </button>
               {setupError ? <p className="error">{setupError}</p> : null}

@@ -41,7 +41,12 @@ export type DomainSummary = {
 
 /** A Domain plus what Mail Router itself created, as removal later relies on it. */
 export type DomainDetail = DomainSummary & {
-  created: { emailRouting: boolean; catchAll: boolean };
+  created: {
+    emailRouting: boolean;
+    catchAll: boolean;
+    catchAllReplaced: boolean;
+    dmarcRecordId: string | null;
+  };
 };
 
 export type CreateDomainRequest = { zoneId: string; sending: boolean };
@@ -50,12 +55,19 @@ export type DomainListResponse = { domains: DomainSummary[] };
 
 export type SetupAction = "create" | "keep" | "change" | "delete";
 
+/** A DNS record the plan will create, keep, edit or delete. */
+export type PlanRecord = { type: string; name: string; content: string };
+
 /** One step of a Domain setup plan. `kind` is what the UI translates. */
 export type SetupChange = {
   id: string;
-  kind: "email_routing" | "catch_all";
+  kind: "email_routing" | "catch_all" | "dns" | "dmarc";
   action: SetupAction;
   requiresConfirmation: boolean;
+  /** The record this step is about, when it already exists or names a target. */
+  record?: PlanRecord;
+  /** What an existing catch-all does today, when setup would replace it. */
+  catchAll?: { type: string; value: string[] };
 };
 
 export type SetupPlan = { changes: SetupChange[] };

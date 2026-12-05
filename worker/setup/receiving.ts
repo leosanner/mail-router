@@ -26,11 +26,24 @@ export function planReceiving(input: {
   routing: EmailRoutingSettings;
   catchAll: CatchAllRule | null;
   workerName: string;
+  /** True once Mail Router has set this catch-all, so a later drift can be repaired. */
+  catchAllOwned: boolean;
 }): SetupChange[] {
   const routingReady = input.routing.enabled && input.routing.status === "ready";
+  const current = input.catchAll?.actions[0];
   const catchAllReady =
-    input.catchAll?.enabled === true &&
-    input.catchAll.actions.some((action) => action.type === "worker" && action.value.includes(input.workerName));
+    input.catchAll?.enabled === true && current?.type === "worker" && current.value.includes(input.workerName);
+  const catchAllChange: SetupChange = catchAllReady
+    ? { id: "catch-all", kind: "catch_all", action: "keep", requiresConfirmation: false }
+    : input.catchAll
+      ? {
+          id: "catch-all",
+          kind: "catch_all",
+          action: "change",
+          requiresConfirmation: !input.catchAllOwned,
+          catchAll: { type: current?.type ?? "drop", value: current?.value ?? [] },
+        }
+      : { id: "catch-all", kind: "catch_all", action: "create", requiresConfirmation: false };
 
   return [
     {
@@ -39,11 +52,6 @@ export function planReceiving(input: {
       action: routingReady ? "keep" : "create",
       requiresConfirmation: false,
     },
-    {
-      id: "catch-all",
-      kind: "catch_all",
-      action: catchAllReady ? "keep" : "create",
-      requiresConfirmation: false,
-    },
+    catchAllChange,
   ];
 }

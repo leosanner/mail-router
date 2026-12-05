@@ -40,6 +40,18 @@ export const en = {
   "domains.plan.emailRouting.keep": "Email Routing is already on, with its MX, SPF and DKIM records.",
   "domains.plan.catchAll.create": "Point the catch-all rule at this Worker, so inbound mail arrives here.",
   "domains.plan.catchAll.keep": "The catch-all already sends inbound mail to this Worker.",
+  "domains.plan.catchAll.changeForward":
+    "Replace the catch-all that forwards to {target}. That behaviour ends, and the previous rule cannot be restored.",
+  "domains.plan.catchAll.changeOther":
+    "Replace the catch-all rule. What it does today ends, and the previous rule cannot be restored.",
+  "domains.plan.dns.deleteMx":
+    "Delete the MX record pointing at {content}. That provider will stop receiving mail for this Domain.",
+  "domains.plan.dns.changeSpf":
+    "Add include:_spf.mx.cloudflare.net to the existing SPF record, and keep the rest. Today it is: {content}.",
+  "domains.plan.dns.keepMx": "Leave the MX record {content} as it is.",
+  "domains.plan.dns.keepSpf": "Leave the SPF record as it is: {content}.",
+  "domains.plan.dmarc.create": "Add a monitoring-only DMARC record: v=DMARC1; p=none.",
+  "domains.plan.dmarc.keep": "Leave the existing DMARC record alone ({content}).",
   "domains.error.setup": "Domain setup failed.",
   "domains.error.notFound": "That Domain was not found.",
   "domains.add.zone": "Cloudflare zone",

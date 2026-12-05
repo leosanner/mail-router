@@ -13,7 +13,15 @@ import type {
 import { isLanguage } from "../shared/language";
 import { accessGate, type GateEnv } from "./access-gate";
 import type { Bindings } from "./env";
-import { CloudflareError, enableEmailRouting, getCatchAll, getEmailRouting, listZones, setCatchAll } from "./cloudflare/client";
+import {
+  CloudflareError,
+  enableEmailRouting,
+  getCatchAll,
+  getEmailRouting,
+  listDnsRecords,
+  listZones,
+  setCatchAll,
+} from "./cloudflare/client";
 import { cloudflareSettings } from "./cloudflare/config";
 import { createDb, type Db } from "./db/client";
 import {
@@ -22,11 +30,14 @@ import {
   findDomainByZoneId,
   insertDomain,
   listDomains,
+  recordCatchAllReplaced,
   recordCatchAllSet,
+  recordDmarcCreated,
   recordEmailRoutingEnabled,
   type DomainRow,
 } from "./db/domains";
 import { getPreferences, saveLanguage } from "./db/preferences";
+import { applyDnsChanges, planDns } from "./setup/dns";
 import { emailWorkerName, planReceiving, receivingStatus } from "./setup/receiving";
 
 type AppEnv = GateEnv & { Variables: GateEnv["Variables"] & { db: Db } };
@@ -80,6 +91,23 @@ function presentDomain(row: DomainRow, receiving: ReceivingStatus = "not_set_up"
   };
 }
 
+async function setupChanges(token: string, env: Bindings, domain: DomainRow) {
+  const [routing, catchAll, records] = await Promise.all([
+    getEmailRouting(token, domain.cloudflareZoneId),
+    getCatchAll(token, domain.cloudflareZoneId),
+    listDnsRecords(token, domain.cloudflareZoneId),
+  ]);
+  return [
+    ...planDns(domain.name, records),
+    ...planReceiving({
+      routing,
+      catchAll,
+      workerName: emailWorkerName(env),
+      catchAllOwned: domain.catchAllSetByMailRouter,
+    }),
+  ];
+}
+
 async function liveReceiving(token: string, env: Bindings, row: DomainRow): Promise<ReceivingStatus> {
   const routing = await getEmailRouting(token, row.cloudflareZoneId);
   const catchAll = await getCatchAll(token, row.cloudflareZoneId);
@@ -97,6 +125,8 @@ function presentDetail(row: DomainRow, receiving: ReceivingStatus): DomainDetail
     created: {
       emailRouting: row.emailRoutingEnabledByMailRouter,
       catchAll: row.catchAllSetByMailRouter,
+      catchAllReplaced: row.catchAllReplaced,
+      dmarcRecordId: row.dmarcRecordId,
     },
   };
 }
@@ -177,11 +207,7 @@ app.get("/domains/:id/setup-plan", database, async (c) => {
   if (!domain) return c.json({ error: "not_found" }, 404);
 
   try {
-    const routing = await getEmailRouting(settings.token, domain.cloudflareZoneId);
-    const catchAll = await getCatchAll(settings.token, domain.cloudflareZoneId);
-    const body: SetupPlan = {
-      changes: planReceiving({ routing, catchAll, workerName: emailWorkerName(c.env) }),
-    };
+    const body: SetupPlan = { changes: await setupChanges(settings.token, c.env, domain) };
     return c.json(body);
   } catch (error) {
     if (error instanceof CloudflareError) {
@@ -205,11 +231,9 @@ app.post("/domains/:id/setup", database, async (c) => {
   if (!domain) return c.json({ error: "not_found" }, 404);
 
   const workerName = emailWorkerName(c.env);
-  let routing;
-  let catchAll;
+  let changes;
   try {
-    routing = await getEmailRouting(settings.token, domain.cloudflareZoneId);
-    catchAll = await getCatchAll(settings.token, domain.cloudflareZoneId);
+    changes = await setupChanges(settings.token, c.env, domain);
   } catch (error) {
     if (error instanceof CloudflareError) {
       return c.json({ error: "provider_error", provider: "cloudflare", step: "read_zone", message: error.message }, 502);
@@ -217,12 +241,21 @@ app.post("/domains/:id/setup", database, async (c) => {
     throw error;
   }
 
-  const changes = planReceiving({ routing, catchAll, workerName });
   const confirmed = new Set(confirm);
   const missing = changes.filter((change) => change.requiresConfirmation && !confirmed.has(change.id));
   if (missing.length > 0) return c.json({ error: "confirmation_required", changes: missing }, 409);
 
   const db = c.get("db");
+  try {
+    const dmarcId = await applyDnsChanges(settings.token, domain.cloudflareZoneId, domain.name, changes);
+    if (dmarcId) await recordDmarcCreated(db, domain.id, dmarcId);
+  } catch (error) {
+    if (error instanceof CloudflareError) {
+      return c.json({ error: "provider_error", provider: "cloudflare", step: "update_dns", message: error.message }, 502);
+    }
+    throw error;
+  }
+
   try {
     if (changes.some((change) => change.id === "email-routing" && change.action !== "keep")) {
       await enableEmailRouting(settings.token, domain.cloudflareZoneId);
@@ -239,9 +272,11 @@ app.post("/domains/:id/setup", database, async (c) => {
   }
 
   try {
-    if (changes.some((change) => change.id === "catch-all" && change.action !== "keep")) {
+    const catchAll = changes.find((change) => change.id === "catch-all");
+    if (catchAll && catchAll.action !== "keep") {
       await setCatchAll(settings.token, domain.cloudflareZoneId, workerName);
       await recordCatchAllSet(db, domain.id);
+      if (catchAll.action === "change") await recordCatchAllReplaced(db, domain.id);
     }
   } catch (error) {
     if (error instanceof CloudflareError) {

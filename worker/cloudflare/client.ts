@@ -76,6 +76,56 @@ export async function enableEmailRouting(token: string, zoneId: string): Promise
   await cf(token, `/zones/${zoneId}/email/routing/dns`, { method: "POST" });
 }
 
+export type DnsRecord = {
+  id: string;
+  type: string;
+  name: string;
+  content: string;
+  priority?: number;
+};
+
+type DnsResult = DnsRecord & { ttl?: number };
+
+function asDnsRecord(record: DnsResult): DnsRecord {
+  return {
+    id: record.id,
+    type: record.type,
+    name: record.name,
+    content: record.content,
+    ...(record.priority === undefined ? {} : { priority: record.priority }),
+  };
+}
+
+export async function listDnsRecords(token: string, zoneId: string): Promise<DnsRecord[]> {
+  const body = await cf<DnsResult[]>(token, `/zones/${zoneId}/dns_records?per_page=100`);
+  return body.result.map(asDnsRecord);
+}
+
+export async function createDnsRecord(
+  token: string,
+  zoneId: string,
+  record: { type: string; name: string; content: string },
+): Promise<DnsRecord> {
+  const body = await cf<DnsResult>(token, `/zones/${zoneId}/dns_records`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ ...record, ttl: 1 }),
+  });
+  return asDnsRecord(body.result);
+}
+
+export async function updateDnsRecord(token: string, zoneId: string, recordId: string, content: string): Promise<void> {
+  await cf(token, `/zones/${zoneId}/dns_records/${recordId}`, {
+    method: "PATCH",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ content }),
+  });
+}
+
+export async function deleteDnsRecord(token: string, zoneId: string, recordId: string): Promise<void> {
+  await cf(token, `/zones/${zoneId}/dns_records/${recordId}`, { method: "DELETE" });
+}
+
 /** Points the zone's catch-all rule at this Worker. Creates the rule when Email Routing has none. */
 export async function setCatchAll(token: string, zoneId: string, workerName: string): Promise<void> {
   await cf(token, `/zones/${zoneId}/email/routing/rules/catch_all`, {

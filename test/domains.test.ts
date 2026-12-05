@@ -7,6 +7,7 @@ import { createDb } from "../worker/db/client";
 import {
   failNextCloudflare,
   resetFakeCloudflare,
+  seedDns,
   seedZones,
   setZoneCatchAll,
   setZoneRouting,
@@ -192,6 +193,7 @@ describe("Receiving setup", () => {
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({
       changes: [
+        { id: "dmarc", kind: "dmarc", action: "create", requiresConfirmation: false },
         { id: "email-routing", kind: "email_routing", action: "create", requiresConfirmation: false },
         { id: "catch-all", kind: "catch_all", action: "create", requiresConfirmation: false },
       ],
@@ -257,12 +259,15 @@ describe("Receiving setup", () => {
     const before = zoneSnapshot("zone-example-com");
 
     const plan = await call(`/domains/${domain.id}/setup-plan`);
-    expect(await plan.json()).toEqual({
-      changes: [
-        { id: "email-routing", kind: "email_routing", action: "keep", requiresConfirmation: false },
-        { id: "catch-all", kind: "catch_all", action: "keep", requiresConfirmation: false },
-      ],
-    });
+    const planned = (await plan.json()) as { changes: { id: string; action: string; requiresConfirmation: boolean }[] };
+    expect(planned.changes.every((change) => !change.requiresConfirmation)).toBe(true);
+    expect(planned.changes).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ id: "email-routing", action: "keep" }),
+        expect.objectContaining({ id: "catch-all", action: "keep" }),
+        expect.objectContaining({ id: "dmarc", action: "keep" }),
+      ]),
+    );
 
     await setUp(domain.id);
     expect(zoneSnapshot("zone-example-com")).toEqual(before);
@@ -352,7 +357,151 @@ describe("Receiving setup", () => {
 
     const zone = zoneSnapshot("zone-example-com");
     expect(zone?.routing).toEqual({ enabled: true, status: "ready" });
-    expect(zone?.records.every((record) => record.locked)).toBe(true);
+    const managed = zone?.records.filter((record) => record.managedByEmailRouting) ?? [];
+    expect(managed.length).toBeGreaterThan(0);
+    expect(managed.every((record) => record.locked)).toBe(true);
     expect(await (await call(`/domains/${domain.id}`)).json()).toMatchObject({ receiving: { status: "active" } });
+  });
+});
+
+describe("setup that changes existing DNS", () => {
+  async function addDomain() {
+    const res = await postDomain({ zoneId: "zone-example-com", sending: false });
+    expect(res.status).toBe(201);
+    return (await res.json()) as { id: string };
+  }
+
+  function seedGoogleWorkspace() {
+    seedZones([{ id: "zone-example-com", name: "example.com" }]);
+    seedDns("zone-example-com", [
+      { type: "MX", name: "example.com", content: "aspmx.l.google.com", priority: 1 },
+      { type: "MX", name: "example.com", content: "alt1.aspmx.l.google.com", priority: 5 },
+      { type: "TXT", name: "example.com", content: "v=spf1 include:_spf.google.com ~all" },
+    ]);
+  }
+
+  it("asks before deleting another provider's MX records and before editing SPF", async () => {
+    seedGoogleWorkspace();
+    const domain = await addDomain();
+
+    const res = await call(`/domains/${domain.id}/setup-plan`);
+
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { changes: { action: string; requiresConfirmation: boolean; record?: { content: string } }[] };
+    const confirmed = body.changes.filter((change) => change.requiresConfirmation);
+    expect(confirmed).toEqual([
+      expect.objectContaining({
+        action: "delete",
+        record: { type: "MX", name: "example.com", content: "aspmx.l.google.com" },
+      }),
+      expect.objectContaining({
+        action: "delete",
+        record: { type: "MX", name: "example.com", content: "alt1.aspmx.l.google.com" },
+      }),
+      expect.objectContaining({
+        action: "change",
+        record: { type: "TXT", name: "example.com", content: "v=spf1 include:_spf.google.com ~all" },
+      }),
+    ]);
+  });
+
+  async function setup(domainId: string, confirm: string[]) {
+    return call(`/domains/${domainId}/setup`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ confirm }),
+    });
+  }
+
+  it("refuses to apply until every change is confirmed, and changes nothing", async () => {
+    seedGoogleWorkspace();
+    const domain = await addDomain();
+    const before = zoneSnapshot("zone-example-com");
+
+    const res = await setup(domain.id, []);
+
+    expect(res.status).toBe(409);
+    const body = (await res.json()) as { error: string; changes: { requiresConfirmation: boolean }[] };
+    expect(body.error).toBe("confirmation_required");
+    expect(body.changes.length).toBe(3);
+    expect(body.changes.every((change) => change.requiresConfirmation)).toBe(true);
+    expect(zoneSnapshot("zone-example-com")).toEqual(before);
+  });
+
+  it("deletes the other provider's MX records, keeps the rest of SPF, and adds monitoring DMARC", async () => {
+    seedGoogleWorkspace();
+    const domain = await addDomain();
+    const plan = (await (await call(`/domains/${domain.id}/setup-plan`)).json()) as {
+      changes: { id: string; requiresConfirmation: boolean }[];
+    };
+
+    const res = await setup(
+      domain.id,
+      plan.changes.filter((change) => change.requiresConfirmation).map((change) => change.id),
+    );
+
+    expect(res.status).toBe(200);
+    const detail = (await res.json()) as { receiving: { status: string }; created: { dmarcRecordId: string | null } };
+    expect(detail.receiving.status).toBe("active");
+    const zone = zoneSnapshot("zone-example-com");
+    expect(zone?.records.some((record) => record.type === "MX" && record.content.includes("google"))).toBe(false);
+    expect(zone?.records).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ type: "TXT", name: "example.com", content: "v=spf1 include:_spf.mx.cloudflare.net include:_spf.google.com ~all" }),
+        expect.objectContaining({ type: "TXT", name: "_dmarc.example.com", content: "v=DMARC1; p=none" }),
+      ]),
+    );
+    expect(detail.created.dmarcRecordId).toBe(zone?.records.find((record) => record.name === "_dmarc.example.com")?.id);
+
+    const again = (await (await call(`/domains/${domain.id}/setup-plan`)).json()) as {
+      changes: { requiresConfirmation: boolean }[];
+    };
+    expect(again.changes.some((change) => change.requiresConfirmation)).toBe(false);
+  });
+
+  it("leaves an existing DMARC record untouched", async () => {
+    seedZones([{ id: "zone-example-com", name: "example.com" }]);
+    seedDns("zone-example-com", [{ type: "TXT", name: "_dmarc.example.com", content: "v=DMARC1; p=reject" }]);
+    const domain = await addDomain();
+
+    const res = await setup(domain.id, []);
+
+    expect(res.status).toBe(200);
+    const detail = (await res.json()) as { created: { dmarcRecordId: string | null } };
+    expect(detail.created.dmarcRecordId).toBeNull();
+    expect(zoneSnapshot("zone-example-com")?.records).toEqual(
+      expect.arrayContaining([expect.objectContaining({ name: "_dmarc.example.com", content: "v=DMARC1; p=reject" })]),
+    );
+  });
+
+  it("asks before replacing a catch-all that forwards elsewhere, and records the replacement", async () => {
+    seedZones([{ id: "zone-example-com", name: "example.com" }]);
+    setZoneRouting("zone-example-com", { enabled: true, status: "ready" });
+    setZoneCatchAll("zone-example-com", {
+      enabled: true,
+      name: "Forward to Gmail",
+      matchers: [{ type: "all" }],
+      actions: [{ type: "forward", value: ["owner@gmail.com"] }],
+    });
+    const domain = await addDomain();
+
+    const plan = (await (await call(`/domains/${domain.id}/setup-plan`)).json()) as {
+      changes: { id: string; action: string; requiresConfirmation: boolean; catchAll?: { type: string; value: string[] } }[];
+    };
+    const catchAll = plan.changes.find((change) => change.id === "catch-all");
+    expect(catchAll).toMatchObject({
+      action: "change",
+      requiresConfirmation: true,
+      catchAll: { type: "forward", value: ["owner@gmail.com"] },
+    });
+
+    const refused = await setup(domain.id, []);
+    expect(refused.status).toBe(409);
+    expect(zoneSnapshot("zone-example-com")?.catchAll?.actions).toEqual([{ type: "forward", value: ["owner@gmail.com"] }]);
+
+    const applied = await setup(domain.id, ["catch-all"]);
+    expect(applied.status).toBe(200);
+    expect(await applied.json()).toMatchObject({ created: { catchAll: true, catchAllReplaced: true } });
+    expect(zoneSnapshot("zone-example-com")?.catchAll?.actions).toEqual([{ type: "worker", value: ["mail-router"] }]);
   });
 });

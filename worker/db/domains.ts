@@ -48,6 +48,14 @@ export async function recordEmailRoutingEnabled(db: Db, id: string): Promise<voi
     .where(eq(domains.id, id));
 }
 
+export async function recordDmarcCreated(db: Db, id: string, recordId: string): Promise<void> {
+  await db.update(domains).set({ dmarcRecordId: recordId, updatedAt: sql`now()` }).where(eq(domains.id, id));
+}
+
+export async function recordCatchAllReplaced(db: Db, id: string): Promise<void> {
+  await db.update(domains).set({ catchAllReplaced: true, updatedAt: sql`now()` }).where(eq(domains.id, id));
+}
+
 export async function recordCatchAllSet(db: Db, id: string): Promise<void> {
   await db
     .update(domains)
