@@ -5,7 +5,7 @@ Lets its owner send and receive email on their own domains from one place, for h
 ## Domains and addresses
 
 **Domain**:
-A domain name the owner has added to Mail Router so it can send and receive mail on it. Its DNS is always hosted on Cloudflare.
+A domain name the owner has added to Mail Router so it can send and receive mail on it. It is always the root of a Cloudflare-hosted zone, never a subdomain.
 _Avoid_: Zone, site, tenant
 
 **Sending**:
@@ -21,11 +21,15 @@ The repeatable process that brings a Domain to Sending and Receiving by configur
 _Avoid_: Onboarding, provisioning, install
 
 **Address**:
-A named mailbox on a Domain (e.g. `contact@example.com`), with an optional display name. The only identities mail can be sent from.
+A named mailbox on a Domain (e.g. `contact@example.com`), with an optional display name. The only identities mail can be sent from. Its local part never changes once created.
 _Avoid_: Mailbox, alias, sender, account
 
+**Signature**:
+The text an Address appends to the mail it sends. Each Address has at most one.
+_Avoid_: Footer, sign-off
+
 **Forwarding destination**:
-An external inbox (e.g. a personal Gmail) that an Address also copies its inbound mail to. It must be verified by Cloudflare before forwarding works.
+An external inbox (e.g. a personal Gmail) that Addresses can copy their inbound mail to. One shared list serves every Address, and each destination must be verified by Cloudflare before forwarding to it works.
 _Avoid_: Forward target, redirect
 
 ## Mail
