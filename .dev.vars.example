@@ -1,0 +1,3 @@
+DATABASE_URL=postgresql://user:pass@ep-xxx.aws.neon.tech/neondb?sslmode=require
+RESEND_API_KEY=re_xxx
+CLOUDFLARE_API_TOKEN=xxx

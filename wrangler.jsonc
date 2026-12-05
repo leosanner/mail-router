@@ -1,0 +1,22 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "mail-router",
+  "main": "worker/index.ts",
+  "compatibility_date": "2026-11-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "assets": {
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*"]
+  },
+  "observability": { "enabled": true },
+  "vars": {
+    // Your Neon Auth URL (neon neon-auth status). Used to verify JWTs via <url>/.well-known/jwks.json
+    "NEON_AUTH_BASE_URL": "",
+    // Cloudflare account ID that owns the zones (dashboard → right sidebar)
+    "CLOUDFLARE_ACCOUNT_ID": "",
+    // Name of this worker; used as the Email Routing catch-all target
+    "WORKER_NAME": "mail-router"
+  }
+  // Secrets (wrangler secret put <NAME>, and .dev.vars locally):
+  //   DATABASE_URL, RESEND_API_KEY, CLOUDFLARE_API_TOKEN
+}
