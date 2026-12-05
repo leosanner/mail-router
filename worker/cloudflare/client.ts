@@ -76,6 +76,10 @@ export async function enableEmailRouting(token: string, zoneId: string): Promise
   await cf(token, `/zones/${zoneId}/email/routing/dns`, { method: "POST" });
 }
 
+export async function disableEmailRouting(token: string, zoneId: string): Promise<void> {
+  await cf(token, `/zones/${zoneId}/email/routing/dns`, { method: "DELETE" });
+}
+
 export type DnsRecord = {
   id: string;
   type: string;
@@ -157,6 +161,19 @@ export async function createDestinationAddress(token: string, accountId: string,
 }
 
 /** Points the zone's catch-all rule at this Worker. Creates the rule when Email Routing has none. */
+export async function disableCatchAll(token: string, zoneId: string, workerName: string): Promise<void> {
+  await cf(token, `/zones/${zoneId}/email/routing/rules/catch_all`, {
+    method: "PUT",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      name: "Mail Router",
+      enabled: false,
+      matchers: [{ type: "all" }],
+      actions: [{ type: "worker", value: [workerName] }],
+    }),
+  });
+}
+
 export async function setCatchAll(token: string, zoneId: string, workerName: string): Promise<void> {
   await cf(token, `/zones/${zoneId}/email/routing/rules/catch_all`, {
     method: "PUT",

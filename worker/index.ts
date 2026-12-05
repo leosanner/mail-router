@@ -7,6 +7,7 @@ import type {
   ForwardingDestinationList,
   DomainDetail,
   DomainListResponse,
+  RemovalPreview,
   DomainSummary,
   OwnerProfile,
   Preferences,
@@ -64,6 +65,7 @@ import { ResendError, ResendRejected, ensureResendDomain, getResendDomain, verif
 import { SettingsMissing, resendSettings } from "./resend/config";
 import { applyDnsChanges, planDns } from "./setup/dns";
 import { emailWorkerName, planReceiving, receivingStatus } from "./setup/receiving";
+import { applyRemoval, planRemoval } from "./setup/removal";
 import { applyResendRecords, planResendRecords, sendingView } from "./setup/sending";
 
 type AppEnv = GateEnv & { Variables: GateEnv["Variables"] & { db: Db } };
@@ -381,6 +383,36 @@ app.patch("/addresses/:id", database, async (c) => {
 app.delete("/addresses/:id", database, async (c) => {
   const deleted = await deleteAddress(c.get("db"), c.req.param("id"));
   if (!deleted) return c.json({ error: "not_found" }, 404);
+  return c.body(null, 204);
+});
+
+app.get("/domains/:id/removal-preview", database, async (c) => {
+  const domain = await findDomain(c.get("db"), c.req.param("id"));
+  if (!domain) return c.json({ error: "not_found" }, 404);
+  const body: RemovalPreview = {
+    changes: planRemoval(domain),
+    catchAllReplaced: domain.catchAllReplaced,
+    addresses: (await listAddresses(c.get("db"), domain.id)).map((address) => ({ localPart: address.localPart })),
+  };
+  return c.json(body);
+});
+
+app.delete("/domains/:id", database, async (c) => {
+  const settings = cloudflareSettings(c.env);
+  if ("missing" in settings) return c.json({ error: "instance_misconfigured", settings: settings.missing }, 503);
+  const domain = await findDomain(c.get("db"), c.req.param("id"));
+  if (!domain) return c.json({ error: "not_found" }, 404);
+  const body: unknown = await c.req.json().catch(() => null);
+  const confirm = typeof body === "object" && body !== null ? (body as { confirm?: unknown }).confirm : undefined;
+  if (confirm !== domain.name) return c.json({ error: "confirmation_required" }, 409);
+  try {
+    await applyRemoval(c.get("db"), c.env, settings.token, domain);
+  } catch (error) {
+    if (error instanceof SettingsMissing) return c.json({ error: "instance_misconfigured", settings: error.settings }, 503);
+    const failure = providerFailure(error);
+    if (failure) return c.json({ error: "provider_error", provider: failure.provider, step: "remove_domain", message: failure.message }, 502);
+    throw error;
+  }
   return c.body(null, 204);
 });
 

@@ -14,6 +14,10 @@ export async function listDomains(db: Db): Promise<DomainRow[]> {
   return db.select().from(domains).orderBy(asc(domains.name));
 }
 
+export async function deleteDomain(db: Db, id: string): Promise<void> {
+  await db.delete(domains).where(eq(domains.id, id));
+}
+
 export async function findDomain(db: Db, id: string): Promise<DomainRow | null> {
   const [row] = await db.select().from(domains).where(eq(domains.id, id));
   return row ?? null;

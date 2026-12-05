@@ -5,6 +5,7 @@ import { useI18n } from "../i18n/I18nProvider";
 import type { MessageKey } from "../i18n/catalogues";
 import { api, ApiError } from "../lib/api";
 import { Addresses } from "./Addresses";
+import { Removal } from "./Removal";
 import { receivingStatusKey, sendingStatusKey } from "./receiving-status";
 
 const planText: Record<string, MessageKey> = {
@@ -229,6 +230,7 @@ export function DomainPage() {
             rejectUnmatched={domain.rejectUnmatched}
             onRejectUnmatched={setRejectUnmatched}
           />
+          <Removal domainId={domain.id} domainName={domain.name} />
         </>
       ) : null}
     </>

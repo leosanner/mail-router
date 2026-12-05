@@ -110,6 +110,18 @@ export type SetupChange = {
   catchAll?: { type: string; value: string[] };
 };
 
+export type RemovalChange = {
+  kind: "email_routing" | "catch_all" | "resend" | "dmarc";
+  action: "disable" | "delete" | "leave";
+};
+
+export type RemovalPreview = {
+  changes: RemovalChange[];
+  /** True when Mail Router replaced a catch-all that cannot be put back. */
+  catchAllReplaced: boolean;
+  addresses: { localPart: string }[];
+};
+
 export type SetupPlan = {
   changes: SetupChange[];
   /** Present when the Domain was added with Sending requested. */

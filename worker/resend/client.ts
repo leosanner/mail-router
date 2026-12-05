@@ -105,6 +105,15 @@ export async function createResendDomain(apiKey: string, name: string, region: s
   );
 }
 
+export async function deleteResendDomain(apiKey: string, id: string): Promise<void> {
+  try {
+    await resend(apiKey, `/domains/${id}`, { method: "DELETE" });
+  } catch (error) {
+    if (error instanceof ResendError && error.status === 404) return;
+    throw error;
+  }
+}
+
 export async function verifyResendDomain(apiKey: string, id: string): Promise<void> {
   await resend(apiKey, `/domains/${id}/verify`, { method: "POST" });
 }
