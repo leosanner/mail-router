@@ -12,6 +12,8 @@ export default defineConfig({
           NEON_AUTH_BASE_URL,
           ALLOWED_EMAILS: "owner@example.com, second@example.com",
           DATABASE_URL: TEST_DATABASE_URL,
+          CLOUDFLARE_API_TOKEN: "cf-test-token",
+          CLOUDFLARE_ACCOUNT_ID: "cf-test-account",
         },
       },
     }),

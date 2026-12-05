@@ -1,0 +1,37 @@
+import { asc, eq, type InferSelectModel } from "drizzle-orm";
+import type { Db } from "./client";
+import { domains } from "./schema";
+
+export type DomainRow = InferSelectModel<typeof domains>;
+
+/** Zone ids that are already Domains, so the zone list can mark them. */
+export async function domainZoneIds(db: Db): Promise<Set<string>> {
+  const rows = await db.select({ zoneId: domains.cloudflareZoneId }).from(domains);
+  return new Set(rows.map((row) => row.zoneId));
+}
+
+export async function listDomains(db: Db): Promise<DomainRow[]> {
+  return db.select().from(domains).orderBy(asc(domains.name));
+}
+
+export async function findDomainByZoneId(db: Db, zoneId: string): Promise<DomainRow | null> {
+  const [row] = await db.select().from(domains).where(eq(domains.cloudflareZoneId, zoneId));
+  return row ?? null;
+}
+
+/** Records a Domain for a zone. Does not talk to Cloudflare or Resend. */
+export async function insertDomain(
+  db: Db,
+  input: { name: string; zoneId: string; sendingRequested: boolean },
+): Promise<DomainRow> {
+  const [row] = await db
+    .insert(domains)
+    .values({
+      id: crypto.randomUUID(),
+      name: input.name,
+      cloudflareZoneId: input.zoneId,
+      sendingRequested: input.sendingRequested,
+    })
+    .returning();
+  return row;
+}

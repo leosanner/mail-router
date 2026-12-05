@@ -10,4 +10,8 @@ export type Bindings = {
   ALLOWED_EMAILS?: string;
   /** Neon Postgres connection string (secret). */
   DATABASE_URL?: string;
+  /** Cloudflare API token (secret): zones, DNS and Email Routing for this account. */
+  CLOUDFLARE_API_TOKEN?: string;
+  /** Cloudflare account id the token's zones belong to. */
+  CLOUDFLARE_ACCOUNT_ID?: string;
 };
