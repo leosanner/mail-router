@@ -1,10 +1,10 @@
-import type { MeResponse } from "../../shared/api-types";
+import type { OwnerProfile } from "../../shared/api-types";
 import { useI18n } from "../i18n/I18nProvider";
 import { LanguageToggle } from "../i18n/LanguageToggle";
 import { signOut } from "../lib/auth";
 
 /** The signed-in layout later specs plug into: header, navigation, account menu. */
-export function Shell({ me }: { me: MeResponse }) {
+export function Shell({ owner }: { owner: OwnerProfile }) {
   const { t } = useI18n();
 
   return (
@@ -13,7 +13,7 @@ export function Shell({ me }: { me: MeResponse }) {
         <span className="brand">{t("app.name")}</span>
         <nav aria-label={t("shell.nav")} className="shell-nav" />
         <details className="account-menu">
-          <summary aria-label={t("shell.accountMenu")}>{me.email}</summary>
+          <summary aria-label={t("shell.accountMenu")}>{owner.email}</summary>
           <div className="account-menu-panel">
             <LanguageToggle />
             <button type="button" onClick={() => signOut()}>

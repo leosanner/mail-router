@@ -7,7 +7,8 @@ export type Preferences = {
   language: Language | null;
 };
 
-export type MeResponse = {
+/** The signed-in Owner as GET /api/me returns them: identity plus preferences. */
+export type OwnerProfile = {
   id: string;
   email: string;
   preferences: Preferences;

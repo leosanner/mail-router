@@ -25,7 +25,7 @@ function AppRoutes() {
         path="/access-not-granted"
         element={state.status === "not-allowlisted" ? <AccessNotGranted /> : <Navigate to={home} replace />}
       />
-      <Route path="/" element={state.status === "ready" ? <Shell me={state.me} /> : <Navigate to={home} replace />} />
+      <Route path="/" element={state.status === "ready" ? <Shell owner={state.owner} /> : <Navigate to={home} replace />} />
       <Route path="*" element={<Navigate to={home} replace />} />
     </Routes>
   );

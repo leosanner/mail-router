@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
-import type { MeResponse } from "../../shared/api-types";
+import type { OwnerProfile } from "../../shared/api-types";
 import { api, ApiError } from "./api";
 import { authClient, signOut } from "./auth";
 
@@ -10,7 +10,7 @@ export type OwnerState =
   | { status: "not-allowlisted" }
   | { status: "misconfigured" }
   | { status: "error" }
-  | { status: "ready"; me: MeResponse };
+  | { status: "ready"; owner: OwnerProfile };
 
 type OwnerContextValue = { state: OwnerState; reload: () => void };
 
@@ -29,8 +29,8 @@ export function OwnerProvider({ children }: { children: ReactNode }) {
 
     let cancelled = false;
     setState({ status: "loading" });
-    api<MeResponse>("/me")
-      .then((me) => !cancelled && setState({ status: "ready", me }))
+    api<OwnerProfile>("/me")
+      .then((owner) => !cancelled && setState({ status: "ready", owner }))
       .catch((error: unknown) => {
         if (cancelled) return;
         if (!(error instanceof ApiError)) return setState({ status: "error" });

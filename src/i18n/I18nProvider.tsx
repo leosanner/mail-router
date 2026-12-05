@@ -35,7 +35,7 @@ const I18nContext = createContext<I18nContextValue | null>(null);
 
 export function I18nProvider({ children }: { children: ReactNode }) {
   const { state } = useOwner();
-  const stored = state.status === "ready" ? state.me.preferences.language : null;
+  const stored = state.status === "ready" ? state.owner.preferences.language : null;
   const [chosen, setChosen] = useState<Language | null>(null);
   const [saveFailed, setSaveFailed] = useState(false);
 

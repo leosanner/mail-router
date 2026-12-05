@@ -1,6 +1,6 @@
 import { Hono } from "hono";
 import { createMiddleware } from "hono/factory";
-import type { MeResponse, Preferences } from "../shared/api-types";
+import type { OwnerProfile, Preferences } from "../shared/api-types";
 import { isLanguage } from "../shared/language";
 import { accessGate, type GateEnv } from "./access-gate";
 import { createDb, type Db } from "./db/client";
@@ -27,8 +27,8 @@ app.use("*", accessGate);
 
 app.get("/me", database, async (c) => {
   const owner = c.get("owner");
-  const body: MeResponse = { ...owner, preferences: await getPreferences(c.get("db"), owner.id) };
-  return c.json(body);
+  const profile: OwnerProfile = { ...owner, preferences: await getPreferences(c.get("db"), owner.id) };
+  return c.json(profile);
 });
 
 app.patch("/me/preferences", database, async (c) => {
