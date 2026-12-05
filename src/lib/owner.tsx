@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 import type { MeResponse } from "../../shared/api-types";
 import { api, ApiError } from "./api";
-import { authClient } from "./auth";
+import { authClient, signOut } from "./auth";
 
 /** Where the person using the app stands, combining the Neon Auth session and GET /api/me. */
 export type OwnerState =
@@ -34,7 +34,13 @@ export function OwnerProvider({ children }: { children: ReactNode }) {
       .catch((error: unknown) => {
         if (cancelled) return;
         if (!(error instanceof ApiError)) return setState({ status: "error" });
-        if (error.status === 401) return setState({ status: "signed-out" });
+        // The server no longer accepts this session's token: drop the stale
+        // session, which sends the person back to sign-in with a clean slate.
+        if (error.status === 401) {
+          setState({ status: "signed-out" });
+          void signOut().catch(() => {});
+          return;
+        }
         if (error.code === "not_allowlisted") return setState({ status: "not-allowlisted" });
         if (error.code === "instance_misconfigured") return setState({ status: "misconfigured" });
         setState({ status: "error" });

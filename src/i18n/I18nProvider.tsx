@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import type { Preferences, UpdatePreferencesRequest } from "../../shared/api-types";
-import { resolveLanguage, type Language } from "../../shared/language";
+import { isLanguage, resolveLanguage, type Language } from "../../shared/language";
 import { api } from "../lib/api";
 import { useOwner } from "../lib/owner";
 import { catalogues, type MessageKey } from "./catalogues";
@@ -46,6 +46,16 @@ export function I18nProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (stored) remember(stored);
   }, [stored]);
+
+  // A language chosen while signed out becomes the Owner's preference once they are let in
+  // and have none yet, so it follows them to their other devices too.
+  const needsInitialSave = state.status === "ready" && stored === null;
+  useEffect(() => {
+    const remembered = readRemembered();
+    if (!needsInitialSave || !isLanguage(remembered)) return;
+    const body: UpdatePreferencesRequest = { language: remembered };
+    api<Preferences>("/me/preferences", { method: "PATCH", body: JSON.stringify(body) }).catch(() => {});
+  }, [needsInitialSave]);
 
   useEffect(() => {
     document.documentElement.lang = language;

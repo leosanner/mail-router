@@ -55,6 +55,7 @@ describe("access gate", () => {
     ["a malformed token", async () => "not-a-jwt"],
     ["an expired token", () => signToken({ expiresIn: Math.floor(Date.now() / 1000) - 60 })],
     ["a token signed by a key outside the Instance's JWKS", () => signToken({ untrustedKey: true })],
+    ["a valid token that carries no email", () => signToken({ email: null })],
   ])("rejects %s", async (_case, makeToken) => {
     const res = await getMe(bearer(await makeToken()));
 

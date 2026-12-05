@@ -32,7 +32,8 @@ export function stubNeonAuthJwks() {
 }
 
 type TokenOptions = {
-  email?: string;
+  /** null leaves the claim out. */
+  email?: string | null;
   emailVerified?: boolean;
   sub?: string;
   expiresIn?: string | number;
@@ -43,8 +44,9 @@ type TokenOptions = {
 /** A Neon Auth-style JWT: the Better Auth session user as payload, `sub` = user id. */
 export async function signToken(options: TokenOptions = {}): Promise<string> {
   const key = options.untrustedKey ? (await newKeyPair()).privateKey : trusted.privateKey;
+  const email = options.email === undefined ? "owner@example.com" : options.email;
   return new SignJWT({
-    email: options.email ?? "owner@example.com",
+    ...(email === null ? {} : { email }),
     emailVerified: options.emailVerified ?? true,
     name: "Test Owner",
   })
