@@ -57,6 +57,24 @@ export type DomainDetail = DomainSummary & {
 
 export type CreateDomainRequest = { zoneId: string; sending: boolean };
 
+/** An Address on a Domain. `canSend` is false until that Domain's Sending is active. */
+export type Address = {
+  id: string;
+  domainId: string;
+  localPart: string;
+  displayName: string;
+  signature: string;
+  canSend: boolean;
+};
+
+export type AddressListResponse = { addresses: Address[] };
+
+export type CreateAddressRequest = { localPart: string; displayName?: string };
+
+export type UpdateAddressRequest = { displayName?: string; signature?: string };
+
+export type UpdateDomainRequest = { rejectUnmatched?: boolean };
+
 export type DomainListResponse = { domains: DomainSummary[] };
 
 export type SetupAction = "create" | "keep" | "change" | "delete";
@@ -96,6 +114,8 @@ export type ApiErrorCode =
   | "not_found"
   | "not_a_zone"
   | "domain_exists"
+  | "invalid_local_part"
+  | "address_exists"
   | "provider_error"
   | "confirmation_required";
 

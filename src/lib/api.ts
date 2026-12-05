@@ -35,5 +35,6 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
     const detail = typeof body.message === "string" ? body.message : null;
     throw new ApiError(res.status, body.error ?? "unknown_error", settings, detail);
   }
+  if (res.status === 204) return undefined as T;
   return (await res.json()) as T;
 }

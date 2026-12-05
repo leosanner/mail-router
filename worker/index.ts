@@ -1,6 +1,8 @@
 import { Hono } from "hono";
 import { createMiddleware } from "hono/factory";
 import type {
+  Address,
+  AddressListResponse,
   DomainDetail,
   DomainListResponse,
   DomainSummary,
@@ -25,6 +27,8 @@ import {
   setCatchAll,
 } from "./cloudflare/client";
 import { cloudflareSettings } from "./cloudflare/config";
+import { normalizeLocalPart } from "./addresses/local-part";
+import { AddressExists, deleteAddress, findAddress, insertAddress, listAddresses, updateAddress } from "./db/addresses";
 import { createDb, type Db } from "./db/client";
 import {
   domainZoneIds,
@@ -36,6 +40,7 @@ import {
   recordCatchAllSet,
   recordDmarcCreated,
   recordEmailRoutingEnabled,
+  recordRejectUnmatched,
   recordResendDomain,
   recordSendingError,
   recordSendingRequested,
@@ -254,6 +259,86 @@ app.get("/domains/:id", database, async (c) => {
     if (failure) return c.json({ error: "provider_error", provider: failure.provider, step: "read_zone", message: failure.message }, 502);
     throw error;
   }
+});
+
+function presentAddress(row: { id: string; domainId: string; localPart: string; displayName: string; signature: string }, canSend: boolean): Address {
+  return {
+    id: row.id,
+    domainId: row.domainId,
+    localPart: row.localPart,
+    displayName: row.displayName,
+    signature: row.signature,
+    canSend,
+  };
+}
+
+app.patch("/domains/:id", database, async (c) => {
+  const settings = cloudflareSettings(c.env);
+  if ("missing" in settings) return c.json({ error: "instance_misconfigured", settings: settings.missing }, 503);
+  const domain = await findDomain(c.get("db"), c.req.param("id"));
+  if (!domain) return c.json({ error: "not_found" }, 404);
+  const body: unknown = await c.req.json().catch(() => null);
+  const rejectUnmatched = typeof body === "object" && body !== null ? (body as { rejectUnmatched?: unknown }).rejectUnmatched : undefined;
+  if (typeof rejectUnmatched !== "boolean") return c.json({ error: "invalid_request" }, 400);
+  await recordRejectUnmatched(c.get("db"), domain.id, rejectUnmatched);
+  const fresh = (await findDomain(c.get("db"), domain.id)) ?? domain;
+  return c.json(presentDetail(fresh, await liveReceiving(settings.token, c.env, fresh), await liveSending(c.env, fresh)));
+});
+
+app.get("/domains/:id/addresses", database, async (c) => {
+  const domain = await findDomain(c.get("db"), c.req.param("id"));
+  if (!domain) return c.json({ error: "not_found" }, 404);
+  const sending = await liveSending(c.env, domain);
+  const body: AddressListResponse = {
+    addresses: (await listAddresses(c.get("db"), domain.id)).map((row) => presentAddress(row, sending.status === "active")),
+  };
+  return c.json(body);
+});
+
+app.post("/domains/:id/addresses", database, async (c) => {
+  const domain = await findDomain(c.get("db"), c.req.param("id"));
+  if (!domain) return c.json({ error: "not_found" }, 404);
+  const body: unknown = await c.req.json().catch(() => null);
+  const localPart = typeof body === "object" && body !== null ? (body as { localPart?: unknown }).localPart : undefined;
+  const displayName = typeof body === "object" && body !== null ? (body as { displayName?: unknown }).displayName : undefined;
+  if (typeof localPart !== "string") return c.json({ error: "invalid_request" }, 400);
+  const normalized = normalizeLocalPart(localPart);
+  if (!normalized) return c.json({ error: "invalid_local_part" }, 400);
+  let row;
+  try {
+    row = await insertAddress(c.get("db"), {
+      domainId: domain.id,
+      localPart: normalized,
+      displayName: typeof displayName === "string" ? displayName : "",
+    });
+  } catch (error) {
+    if (error instanceof AddressExists) return c.json({ error: "address_exists" }, 409);
+    throw error;
+  }
+  const sending = await liveSending(c.env, domain);
+  return c.json(presentAddress(row, sending.status === "active"), 201);
+});
+
+app.patch("/addresses/:id", database, async (c) => {
+  const address = await findAddress(c.get("db"), c.req.param("id"));
+  if (!address) return c.json({ error: "not_found" }, 404);
+  const body: unknown = await c.req.json().catch(() => null);
+  if (typeof body !== "object" || body === null) return c.json({ error: "invalid_request" }, 400);
+  if ("localPart" in body) return c.json({ error: "invalid_request" }, 400);
+  const displayName = "displayName" in body ? (body as { displayName?: unknown }).displayName : address.displayName;
+  const signature = "signature" in body ? (body as { signature?: unknown }).signature : address.signature;
+  if (typeof displayName !== "string" || typeof signature !== "string") return c.json({ error: "invalid_request" }, 400);
+  const updated = await updateAddress(c.get("db"), address.id, { displayName, signature });
+  if (!updated) return c.json({ error: "not_found" }, 404);
+  const domain = await findDomain(c.get("db"), updated.domainId);
+  const sending = domain ? await liveSending(c.env, domain) : notSending;
+  return c.json(presentAddress(updated, sending.status === "active"));
+});
+
+app.delete("/addresses/:id", database, async (c) => {
+  const deleted = await deleteAddress(c.get("db"), c.req.param("id"));
+  if (!deleted) return c.json({ error: "not_found" }, 404);
+  return c.body(null, 204);
 });
 
 app.get("/domains/:id/setup-plan", database, async (c) => {

@@ -60,6 +60,10 @@ export async function recordResendDomain(db: Db, id: string, resendDomainId: str
     .where(eq(domains.id, id));
 }
 
+export async function recordRejectUnmatched(db: Db, id: string, rejectUnmatched: boolean): Promise<void> {
+  await db.update(domains).set({ rejectUnmatched, updatedAt: sql`now()` }).where(eq(domains.id, id));
+}
+
 export async function recordSendingRequested(db: Db, id: string): Promise<void> {
   await db.update(domains).set({ sendingRequested: true, updatedAt: sql`now()` }).where(eq(domains.id, id));
 }

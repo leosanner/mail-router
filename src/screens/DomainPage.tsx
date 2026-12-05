@@ -4,6 +4,7 @@ import type { DomainDetail, SetupChange, SetupPlan } from "../../shared/api-type
 import { useI18n } from "../i18n/I18nProvider";
 import type { MessageKey } from "../i18n/catalogues";
 import { api, ApiError } from "../lib/api";
+import { Addresses } from "./Addresses";
 import { receivingStatusKey, sendingStatusKey } from "./receiving-status";
 
 const planText: Record<string, MessageKey> = {
@@ -79,6 +80,14 @@ export function DomainPage() {
   useEffect(() => {
     void load();
   }, [load]);
+
+  async function setRejectUnmatched(rejectUnmatched: boolean) {
+    const updated = await api<DomainDetail>(`/domains/${domainId}`, {
+      method: "PATCH",
+      body: JSON.stringify({ rejectUnmatched }),
+    });
+    setDomain(updated);
+  }
 
   async function apply() {
     setApplying(true);
@@ -214,6 +223,12 @@ export function DomainPage() {
               {setupError ? <p className="error">{setupError}</p> : null}
             </section>
           ) : null}
+          <Addresses
+            domainId={domain.id}
+            domainName={domain.name}
+            rejectUnmatched={domain.rejectUnmatched}
+            onRejectUnmatched={setRejectUnmatched}
+          />
         </>
       ) : null}
     </>

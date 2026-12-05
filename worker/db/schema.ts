@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { boolean, check, pgTable, text, timestamp } from "drizzle-orm/pg-core";
+import { boolean, check, pgTable, text, timestamp, unique } from "drizzle-orm/pg-core";
 
 /** One row per Owner, keyed by their Neon Auth user id. */
 export const ownerPreferences = pgTable(
@@ -33,3 +33,20 @@ export const domains = pgTable("domains", {
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
+
+/** A mailbox on a Domain. The local part is stored lower-cased and never changes. */
+export const addresses = pgTable(
+  "addresses",
+  {
+    id: text("id").primaryKey(),
+    domainId: text("domain_id")
+      .notNull()
+      .references(() => domains.id, { onDelete: "cascade" }),
+    localPart: text("local_part").notNull(),
+    displayName: text("display_name").notNull().default(""),
+    signature: text("signature").notNull().default(""),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [unique("addresses_domain_local_part").on(table.domainId, table.localPart)],
+);
