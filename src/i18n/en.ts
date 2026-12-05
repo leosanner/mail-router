@@ -50,6 +50,7 @@ export const en = {
   "domains.sending.region": "Resend will use the {region} region.",
   "domains.sending.regionDiffers": "This Domain already exists in Resend in {region}, so that region is used.",
   "domains.sending.records": "Records Resend has not verified yet:",
+  "domains.plan.resendDomain.create": "Create this Domain in Resend, then add the DNS records Resend returns for Sending.",
   "domains.plan.resend.create": "Add the {type} record {name} that Resend needs for Sending.",
   "domains.plan.resend.change": "Replace the {type} record {name}. Today it is {content}.",
   "domains.plan.resend.keep": "Leave the {type} record {name} as Resend expects it.",

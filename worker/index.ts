@@ -61,12 +61,19 @@ import {
   replaceAddressDestinations,
 } from "./db/forwarding-destinations";
 import { getPreferences, saveLanguage } from "./db/preferences";
-import { ResendError, ResendRejected, ensureResendDomain, getResendDomain, verifyResendDomain } from "./resend/client";
+import {
+  ResendError,
+  ResendRejected,
+  ensureResendDomain,
+  findResendDomain,
+  getResendDomain,
+  verifyResendDomain,
+} from "./resend/client";
 import { SettingsMissing, resendSettings } from "./resend/config";
 import { applyDnsChanges, planDns } from "./setup/dns";
 import { emailWorkerName, planReceiving, receivingStatus } from "./setup/receiving";
 import { applyRemoval, planRemoval } from "./setup/removal";
-import { applyResendRecords, planResendRecords, sendingView } from "./setup/sending";
+import { applyResendRecords, planResendDomain, planResendRecords, sendingView } from "./setup/sending";
 
 type AppEnv = GateEnv & { Variables: GateEnv["Variables"] & { db: Db } };
 
@@ -125,7 +132,8 @@ function presentDomain(
   };
 }
 
-async function setupChanges(token: string, env: Bindings, db: Db, domain: DomainRow) {
+/** The setup plan for a Domain. Reads Cloudflare and Resend and changes nothing. */
+async function setupChanges(token: string, env: Bindings, domain: DomainRow) {
   const [routing, catchAll, records] = await Promise.all([
     getEmailRouting(token, domain.cloudflareZoneId),
     getCatchAll(token, domain.cloudflareZoneId),
@@ -144,27 +152,48 @@ async function setupChanges(token: string, env: Bindings, db: Db, domain: Domain
 
   const resend = resendSettings(env);
   if ("missing" in resend) throw new SettingsMissing(resend.missing);
-  try {
-    const ensured = await ensureResendDomain(resend.apiKey, domain.name, resend.region);
-    await recordResendDomain(db, domain.id, ensured.domain.id, ensured.created);
+  const existing = await findResendDomain(resend.apiKey, domain.name);
+  if (!existing) {
     return {
-      changes: [...changes, ...planResendRecords(domain.name, ensured.domain.records, records)],
-      sending: {
-        region: ensured.domain.region,
-        regionDiffers: ensured.domain.region !== resend.region,
-        error: null,
-      },
+      changes: [...changes, ...planResendDomain(domain.name, records)],
+      sending: { region: resend.region, regionDiffers: false, error: domain.lastSendingError },
     };
+  }
+  return {
+    changes: [...changes, ...planResendRecords(domain.name, existing.records, records)],
+    sending: { region: existing.region, regionDiffers: existing.region !== resend.region, error: null },
+  };
+}
+
+/**
+ * Creates or reuses the Resend domain, records it, then writes its DNS records. Runs only once the
+ * plan's confirmations passed. A refusal from Resend leaves the Domain receive-only with the reason.
+ * Returns the record changes that still need confirmation, which can only appear once Resend has
+ * created the domain and its records are known; nothing is written to DNS then.
+ */
+async function applySending(token: string, env: Bindings, db: Db, domain: DomainRow, confirmed: Set<string>) {
+  const resend = resendSettings(env);
+  if ("missing" in resend) throw new SettingsMissing(resend.missing);
+  let ensured;
+  try {
+    ensured = await ensureResendDomain(resend.apiKey, domain.name, resend.region);
   } catch (error) {
     if (error instanceof ResendRejected) {
       await recordSendingError(db, domain.id, error.message);
-      return {
-        changes,
-        sending: { region: resend.region, regionDiffers: false, error: error.message },
-      };
+      return [];
     }
     throw error;
   }
+  await recordResendDomain(db, domain.id, ensured.domain.id, ensured.created);
+  const changes = planResendRecords(
+    domain.name,
+    ensured.domain.records,
+    await listDnsRecords(token, domain.cloudflareZoneId),
+  );
+  const missing = changes.filter((change) => change.requiresConfirmation && !confirmed.has(change.id));
+  if (missing.length > 0) return missing;
+  await applyResendRecords(token, domain.cloudflareZoneId, changes);
+  return [];
 }
 
 function providerFailure(error: unknown): { provider: "cloudflare" | "resend"; message: string } | null {
@@ -424,7 +453,7 @@ app.get("/domains/:id/setup-plan", database, async (c) => {
   if (!domain) return c.json({ error: "not_found" }, 404);
 
   try {
-    const planned = await setupChanges(settings.token, c.env, c.get("db"), domain);
+    const planned = await setupChanges(settings.token, c.env, domain);
     const body: SetupPlan = {
       changes: planned.changes,
       ...(planned.sending ? { sending: planned.sending } : {}),
@@ -454,7 +483,7 @@ app.post("/domains/:id/setup", database, async (c) => {
   const workerName = emailWorkerName(c.env);
   let changes;
   try {
-    changes = (await setupChanges(settings.token, c.env, c.get("db"), domain)).changes;
+    changes = (await setupChanges(settings.token, c.env, domain)).changes;
   } catch (error) {
     if (error instanceof SettingsMissing) return c.json({ error: "instance_misconfigured", settings: error.settings }, 503);
     const failure = providerFailure(error);
@@ -467,10 +496,21 @@ app.post("/domains/:id/setup", database, async (c) => {
   if (missing.length > 0) return c.json({ error: "confirmation_required", changes: missing }, 409);
 
   const db = c.get("db");
+  if (domain.sendingRequested) {
+    try {
+      const unconfirmed = await applySending(settings.token, c.env, db, domain, confirmed);
+      if (unconfirmed.length > 0) return c.json({ error: "confirmation_required", changes: unconfirmed }, 409);
+    } catch (error) {
+      if (error instanceof SettingsMissing) return c.json({ error: "instance_misconfigured", settings: error.settings }, 503);
+      const failure = providerFailure(error);
+      if (failure) return c.json({ error: "provider_error", provider: failure.provider, step: "set_up_sending", message: failure.message }, 502);
+      throw error;
+    }
+  }
+
   try {
     const dmarcId = await applyDnsChanges(settings.token, domain.cloudflareZoneId, domain.name, changes);
     if (dmarcId) await recordDmarcCreated(db, domain.id, dmarcId);
-    await applyResendRecords(settings.token, domain.cloudflareZoneId, changes);
   } catch (error) {
     if (error instanceof CloudflareError) {
       return c.json({ error: "provider_error", provider: "cloudflare", step: "update_dns", message: error.message }, 502);
@@ -548,14 +588,13 @@ app.post("/domains/:id/sending", database, async (c) => {
   const existing = await findDomain(c.get("db"), c.req.param("id"));
   if (!existing) return c.json({ error: "not_found" }, 404);
   const db = c.get("db");
-  await recordSendingRequested(db, existing.id);
-  const domain = (await findDomain(db, existing.id)) ?? existing;
+  const domain: DomainRow = { ...existing, sendingRequested: true };
   const body: unknown = await c.req.json().catch(() => ({}));
   const confirm = new Set(Array.isArray((body as { confirm?: unknown }).confirm) ? (body as { confirm: string[] }).confirm : []);
 
   let planned;
   try {
-    planned = await setupChanges(settings.token, c.env, db, domain);
+    planned = await setupChanges(settings.token, c.env, domain);
   } catch (error) {
     if (error instanceof SettingsMissing) return c.json({ error: "instance_misconfigured", settings: error.settings }, 503);
     const failure = providerFailure(error);
@@ -565,14 +604,17 @@ app.post("/domains/:id/sending", database, async (c) => {
   const missing = planned.changes.filter((change) => change.requiresConfirmation && !confirm.has(change.id));
   if (missing.length > 0) return c.json({ error: "confirmation_required", changes: missing }, 409);
 
+  await recordSendingRequested(db, domain.id);
   try {
-    await applyResendRecords(settings.token, domain.cloudflareZoneId, planned.changes);
+    const unconfirmed = await applySending(settings.token, c.env, db, domain, confirm);
+    if (unconfirmed.length > 0) return c.json({ error: "confirmation_required", changes: unconfirmed }, 409);
     const fresh = (await findDomain(db, domain.id)) ?? domain;
     const resend = resendSettings(c.env);
     if (fresh.resendDomainId && !("missing" in resend)) await verifyResendDomain(resend.apiKey, fresh.resendDomainId);
     const after = (await findDomain(db, domain.id)) ?? fresh;
     return c.json(presentDetail(after, await liveReceiving(settings.token, c.env, after), await liveSending(c.env, after)));
   } catch (error) {
+    if (error instanceof SettingsMissing) return c.json({ error: "instance_misconfigured", settings: error.settings }, 503);
     const failure = providerFailure(error);
     if (failure) return c.json({ error: "provider_error", provider: failure.provider, step: "write_resend_records", message: failure.message }, 502);
     throw error;

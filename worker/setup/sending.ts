@@ -23,6 +23,26 @@ function sensitive(name: string): boolean {
   return name === "send" || name === "resend._domainkey" || name.startsWith("send.") || name.startsWith("resend._domainkey");
 }
 
+/**
+ * Sending before the Resend domain exists. Its records are only known once Resend creates it, so the
+ * plan says it will be created, and asks now before anything already at `send` or `resend._domainkey`
+ * is replaced, with the same ids the records get once they are known.
+ */
+export function planResendDomain(zoneName: string, dns: DnsRecord[]): SetupChange[] {
+  const taken = dns.filter((record) => record.name === `send.${zoneName}` || record.name === `resend._domainkey.${zoneName}`);
+  return [
+    { id: "resend-domain", kind: "resend_domain", action: "create", requiresConfirmation: false },
+    ...taken.map((record) => ({
+      id: `resend:${record.type}:${record.name.slice(0, -(zoneName.length + 1))}`,
+      kind: "resend" as const,
+      action: "change" as const,
+      requiresConfirmation: true,
+      record: { type: record.type, name: record.name, content: record.content },
+      dnsRecordId: record.id,
+    })),
+  ];
+}
+
 /** DNS steps for the records Resend returned, confirming conflicts at `send` and `resend._domainkey`. */
 export function planResendRecords(zoneName: string, records: ResendRecord[], dns: DnsRecord[]): SetupChange[] {
   return records.map((record) => {

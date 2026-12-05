@@ -218,6 +218,21 @@ function disableRouting(zone: Zone): Response {
   return cf({ id: `routing-${zone.id}`, name: zone.name, enabled: false, status: "unconfigured" });
 }
 
+/** What `GET .../email/routing/dns` returns: the DNS records Email Routing needs, not its settings. */
+function routingDnsRecords(zone: Zone) {
+  return [
+    ...ROUTING_MX.map((content, index) => ({
+      type: "MX",
+      name: zone.name,
+      content,
+      priority: (index + 1) * 10,
+      ttl: 1,
+    })),
+    { type: "TXT", name: zone.name, content: "v=spf1 include:_spf.mx.cloudflare.net ~all", ttl: 1 },
+    { type: "TXT", name: `cf2024-1._domainkey.${zone.name}`, content: ROUTING_DKIM, ttl: 1 },
+  ];
+}
+
 /** Handles `https://api.cloudflare.com/client/v4/...` for the seeded state. */
 export async function handleCloudflare(request: Request): Promise<Response> {
   const url = new URL(request.url);
@@ -270,13 +285,25 @@ export async function handleCloudflare(request: Request): Promise<Response> {
     }
   }
 
+  const settings = path.match(/^\/zones\/([^/]+)\/email\/routing$/);
+  if (settings && request.method === "GET") {
+    const zone = state.zones.find((candidate) => candidate.id === settings[1]);
+    if (!zone) return cfFailure(404, { code: 7003, message: "Zone not found" });
+    return cf({
+      id: `routing-${zone.id}`,
+      tag: `routing-${zone.id}`,
+      name: zone.name,
+      enabled: zone.routing.enabled,
+      status: zone.routing.status,
+      skip_wizard: true,
+    });
+  }
+
   const routing = path.match(/^\/zones\/([^/]+)\/email\/routing\/dns$/);
   if (routing) {
     const zone = state.zones.find((candidate) => candidate.id === routing[1]);
     if (!zone) return cfFailure(404, { code: 7003, message: "Zone not found" });
-    if (request.method === "GET") {
-      return cf({ id: `routing-${zone.id}`, name: zone.name, enabled: zone.routing.enabled, status: zone.routing.status });
-    }
+    if (request.method === "GET") return cf(routingDnsRecords(zone));
     if (request.method === "POST") return enableRouting(zone);
     if (request.method === "DELETE") return disableRouting(zone);
   }

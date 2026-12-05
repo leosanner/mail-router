@@ -51,8 +51,9 @@ export type EmailRoutingSettings = {
   status: "ready" | "unconfigured" | "misconfigured" | "misconfigured/locked" | "unlocked";
 };
 
+/** The zone's Email Routing settings. `/email/routing/dns` only lists the records it needs. */
 export async function getEmailRouting(token: string, zoneId: string): Promise<EmailRoutingSettings> {
-  const body = await cf<EmailRoutingSettings>(token, `/zones/${zoneId}/email/routing/dns`);
+  const body = await cf<EmailRoutingSettings>(token, `/zones/${zoneId}/email/routing`);
   return { enabled: body.result.enabled, status: body.result.status };
 }
 

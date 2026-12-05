@@ -13,6 +13,7 @@ const planText: Record<string, MessageKey> = {
   "email_routing.keep": "domains.plan.emailRouting.keep",
   "catch_all.create": "domains.plan.catchAll.create",
   "catch_all.keep": "domains.plan.catchAll.keep",
+  "resend_domain.create": "domains.plan.resendDomain.create",
 };
 
 function fill(template: string, values: Record<string, string>): string {

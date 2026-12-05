@@ -96,7 +96,8 @@ export type PlanRecord = { type: string; name: string; content: string };
 /** One step of a Domain setup plan. `kind` is what the UI translates. */
 export type SetupChange = {
   id: string;
-  kind: "email_routing" | "catch_all" | "dns" | "dmarc" | "resend";
+  /** `resend_domain` creates the domain in Resend; `resend` steps are the records it returns. */
+  kind: "email_routing" | "catch_all" | "dns" | "dmarc" | "resend_domain" | "resend";
   action: SetupAction;
   requiresConfirmation: boolean;
   /** The record this step is about. For a change, this is the value it has today. */

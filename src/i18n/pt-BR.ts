@@ -52,6 +52,7 @@ export const ptBR: Record<MessageKey, string> = {
   "domains.sending.region": "O Resend vai usar a região {region}.",
   "domains.sending.regionDiffers": "Este Domínio já existe no Resend na região {region}, então essa região é usada.",
   "domains.sending.records": "Registros que o Resend ainda não verificou:",
+  "domains.plan.resendDomain.create": "Criar este Domínio no Resend e depois adicionar os registros DNS que o Resend devolver para o Envio.",
   "domains.plan.resend.create": "Adicionar o registro {type} {name} que o Resend precisa para o Envio.",
   "domains.plan.resend.change": "Substituir o registro {type} {name}. Hoje ele é {content}.",
   "domains.plan.resend.keep": "Deixar o registro {type} {name} como o Resend espera.",

@@ -568,6 +568,89 @@ describe("Sending setup", () => {
     expect(resendSnapshot()).toHaveLength(1);
   });
 
+  it("plans Sending without creating the Resend domain or recording anything", async () => {
+    failNextResendCreate("You have reached your domain limit.");
+    const domain = await addSendingDomain();
+
+    const res = await call(`/domains/${domain.id}/setup-plan`);
+
+    expect(res.status).toBe(200);
+    const plan = (await res.json()) as { changes: { id: string }[]; sending: unknown };
+    expect(plan.sending).toEqual({ region: "us-east-1", regionDiffers: false, error: null });
+    expect(plan.changes).toEqual(
+      expect.arrayContaining([
+        { id: "resend-domain", kind: "resend_domain", action: "create", requiresConfirmation: false },
+      ]),
+    );
+    expect(resendSnapshot()).toEqual([]);
+    expect(await (await call(`/domains/${domain.id}`)).json()).toMatchObject({
+      sending: { status: "not_set_up", error: null, records: [] },
+    });
+  });
+
+  it("refuses setup that needs confirmation without touching Resend", async () => {
+    seedZones([{ id: "zone-example-com", name: "example.com" }]);
+    seedDns("zone-example-com", [{ type: "MX", name: "example.com", content: "aspmx.l.google.com", priority: 1 }]);
+    const domain = (await (await postDomain({ zoneId: "zone-example-com", sending: true })).json()) as { id: string };
+
+    const refused = await apply(domain.id);
+
+    expect(refused.status).toBe(409);
+    expect(resendSnapshot()).toEqual([]);
+    expect(await (await call(`/domains/${domain.id}`)).json()).toMatchObject({ sending: { status: "not_set_up" } });
+  });
+
+  it("refuses a Sending retry that needs confirmation without touching Resend", async () => {
+    seedZones([{ id: "zone-example-com", name: "example.com" }]);
+    seedDns("zone-example-com", [{ type: "TXT", name: "resend._domainkey.example.com", content: "p=someone-else" }]);
+    const domain = (await (await postDomain({ zoneId: "zone-example-com", sending: false })).json()) as { id: string };
+    expect((await apply(domain.id)).status).toBe(200);
+
+    const refused = await call(`/domains/${domain.id}/sending`, { method: "POST" });
+
+    expect(refused.status).toBe(409);
+    expect(await refused.json()).toMatchObject({
+      error: "confirmation_required",
+      changes: [expect.objectContaining({ id: "resend:TXT:resend._domainkey", requiresConfirmation: true })],
+    });
+    expect(resendSnapshot()).toEqual([]);
+    expect(await (await call(`/domains/${domain.id}`)).json()).toMatchObject({ sendingRequested: false });
+
+    const retried = await call(`/domains/${domain.id}/sending`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ confirm: ["resend:TXT:resend._domainkey"] }),
+    });
+    expect(retried.status).toBe(200);
+    expect(await retried.json()).toMatchObject({ sendingRequested: true, sending: { status: "pending" } });
+    expect(zoneSnapshot("zone-example-com")?.records).toEqual(
+      expect.arrayContaining([expect.objectContaining({ name: "resend._domainkey.example.com", content: "p=resend-dkim" })]),
+    );
+  });
+
+  it("writes the records of a Resend domain it reuses", async () => {
+    seedResendDomain({ name: "example.com", region: "us-east-1" });
+    const domain = await addSendingDomain();
+
+    const plan = (await (await call(`/domains/${domain.id}/setup-plan`)).json()) as { changes: { id: string; action: string }[] };
+    expect(plan.changes).toEqual(
+      expect.arrayContaining([expect.objectContaining({ id: "resend:TXT:resend._domainkey", action: "create" })]),
+    );
+
+    const res = await apply(domain.id);
+
+    expect(res.status).toBe(200);
+    expect(resendSnapshot()).toHaveLength(1);
+    expect(zoneSnapshot("zone-example-com")?.records).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ type: "TXT", name: "resend._domainkey.example.com", content: "p=resend-dkim" }),
+        expect.objectContaining({ type: "MX", name: "send.example.com", content: "feedback-smtp.us-east-1.amazonses.com" }),
+        expect.objectContaining({ type: "TXT", name: "send.example.com", content: "v=spf1 include:amazonses.com ~all" }),
+        expect.objectContaining({ type: "CNAME", name: "links.example.com", content: "links1.resend-dns.com" }),
+      ]),
+    );
+  });
+
   it("asks before replacing a record already at send or resend._domainkey", async () => {
     seedZones([{ id: "zone-example-com", name: "example.com" }]);
     seedDns("zone-example-com", [
@@ -584,6 +667,7 @@ describe("Sending setup", () => {
 
     const refused = await apply(domain.id);
     expect(refused.status).toBe(409);
+    expect(resendSnapshot()).toEqual([]);
     expect(zoneSnapshot("zone-example-com")?.records).toEqual(
       expect.arrayContaining([expect.objectContaining({ content: "p=someone-else" })]),
     );

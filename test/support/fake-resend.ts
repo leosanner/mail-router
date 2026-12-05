@@ -133,7 +133,12 @@ export async function handleResend(request: Request): Promise<Response> {
   }
 
   if (request.method === "GET" && path === "/domains") {
-    return Response.json({ data: state.domains.map(domainJson) });
+    // Like Resend's list endpoint: no `records`; only GET /domains/{id} has them.
+    return Response.json({
+      object: "list",
+      has_more: false,
+      data: state.domains.map(({ id, name, region, status }) => ({ id, name, region, status })),
+    });
   }
 
   if (request.method === "POST" && path === "/domains") {

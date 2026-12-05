@@ -82,9 +82,10 @@ async function resend<T>(apiKey: string, path: string, init: RequestInit = {}): 
   return body as T;
 }
 
-export async function listResendDomains(apiKey: string): Promise<ResendDomain[]> {
+/** Resend's list leaves out each domain's records; `findResendDomain` fetches them. */
+export async function listResendDomains(apiKey: string): Promise<{ id: string; name: string }[]> {
   const body = await resend<{ data: DomainBody[] }>(apiKey, "/domains");
-  return body.data.map(asDomain);
+  return body.data.map((domain) => ({ id: domain.id, name: domain.name }));
 }
 
 export async function getResendDomain(apiKey: string, id: string): Promise<ResendDomain> {
@@ -118,13 +119,19 @@ export async function verifyResendDomain(apiKey: string, id: string): Promise<vo
   await resend(apiKey, `/domains/${id}/verify`, { method: "POST" });
 }
 
+/** The domain with this name, with its records, or null when Resend does not have it. Changes nothing. */
+export async function findResendDomain(apiKey: string, name: string): Promise<ResendDomain | null> {
+  const listed = (await listResendDomains(apiKey)).find((domain) => domain.name === name);
+  return listed ? getResendDomain(apiKey, listed.id) : null;
+}
+
 /** The domain with this name, created now when Resend does not have it yet. */
 export async function ensureResendDomain(
   apiKey: string,
   name: string,
   region: string,
 ): Promise<{ domain: ResendDomain; created: boolean }> {
-  const existing = (await listResendDomains(apiKey)).find((domain) => domain.name === name);
+  const existing = await findResendDomain(apiKey, name);
   if (existing) return { domain: existing, created: false };
   return { domain: await createResendDomain(apiKey, name, region), created: true };
 }
