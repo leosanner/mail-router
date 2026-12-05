@@ -1,6 +1,7 @@
 import { exportJWK, generateKeyPair, SignJWT, type CryptoKey, type JWK } from "jose";
 import { vi } from "vitest";
 import { handleCloudflare } from "./fake-cloudflare";
+import { handleResend } from "./fake-resend";
 import { TEST_NEON_PROXY_SQL_URL } from "./database";
 import { NEON_AUTH_BASE_URL } from "./neon-auth-config";
 
@@ -32,6 +33,10 @@ export function stubNeonAuthJwks() {
     if (url.startsWith("https://api.cloudflare.com/")) {
       const request = input instanceof Request ? input : new Request(url, init);
       return handleCloudflare(request);
+    }
+    if (url.startsWith("https://api.resend.com/")) {
+      const request = input instanceof Request ? input : new Request(url, init);
+      return handleResend(request);
     }
     throw new Error(`Unexpected outbound request in test: ${url}`);
   });

@@ -14,6 +14,8 @@ export default defineConfig({
           DATABASE_URL: TEST_DATABASE_URL,
           CLOUDFLARE_API_TOKEN: "cf-test-token",
           CLOUDFLARE_ACCOUNT_ID: "cf-test-account",
+          RESEND_API_KEY: "re_test",
+          RESEND_REGION: "us-east-1",
         },
       },
     }),

@@ -27,15 +27,21 @@ export type ZoneSummary = {
 export type ZoneListResponse = { zones: ZoneSummary[] };
 
 export type ReceivingStatus = "not_set_up" | "active" | "needs_attention";
+export type SendingStatus = "not_set_up" | "pending" | "active" | "failed";
 
-/** Sending stays "not set up" until Sending setup exists. */
+export type SendingView = {
+  status: SendingStatus;
+  error: string | null;
+  records: { name: string; type: string; status: string }[];
+};
+
 export type DomainSummary = {
   id: string;
   name: string;
   zoneId: string;
   sendingRequested: boolean;
   rejectUnmatched: boolean;
-  sending: { status: "not_set_up" };
+  sending: SendingView;
   receiving: { status: ReceivingStatus };
 };
 
@@ -61,16 +67,25 @@ export type PlanRecord = { type: string; name: string; content: string };
 /** One step of a Domain setup plan. `kind` is what the UI translates. */
 export type SetupChange = {
   id: string;
-  kind: "email_routing" | "catch_all" | "dns" | "dmarc";
+  kind: "email_routing" | "catch_all" | "dns" | "dmarc" | "resend";
   action: SetupAction;
   requiresConfirmation: boolean;
-  /** The record this step is about, when it already exists or names a target. */
+  /** The record this step is about. For a change, this is the value it has today. */
   record?: PlanRecord;
+  /** The value to write when a Resend record replaces a different one. */
+  desired?: string;
+  priority?: number;
+  /** Cloudflare id of a record a Resend step will edit. */
+  dnsRecordId?: string;
   /** What an existing catch-all does today, when setup would replace it. */
   catchAll?: { type: string; value: string[] };
 };
 
-export type SetupPlan = { changes: SetupChange[] };
+export type SetupPlan = {
+  changes: SetupChange[];
+  /** Present when the Domain was added with Sending requested. */
+  sending?: { region: string; regionDiffers: boolean; error: string | null };
+};
 
 /** Stable error codes the /api returns in `{ error }`. */
 export type ApiErrorCode =

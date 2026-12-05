@@ -4,7 +4,7 @@ import type { DomainDetail, SetupChange, SetupPlan } from "../../shared/api-type
 import { useI18n } from "../i18n/I18nProvider";
 import type { MessageKey } from "../i18n/catalogues";
 import { api, ApiError } from "../lib/api";
-import { receivingStatusKey } from "./receiving-status";
+import { receivingStatusKey, sendingStatusKey } from "./receiving-status";
 
 const planText: Record<string, MessageKey> = {
   "email_routing.create": "domains.plan.emailRouting.create",
@@ -31,6 +31,15 @@ function changeText(change: SetupChange, t: (key: MessageKey) => string): string
     return fill(t("domains.plan.catchAll.changeForward"), { target: change.catchAll.value.join(", ") });
   }
   if (change.kind === "catch_all" && change.action === "change") return t("domains.plan.catchAll.changeOther");
+  if (change.kind === "resend") {
+    const key =
+      change.action === "change"
+        ? "domains.plan.resend.change"
+        : change.action === "keep"
+          ? "domains.plan.resend.keep"
+          : "domains.plan.resend.create";
+    return fill(t(key), { type: change.record?.type ?? "", name: change.record?.name ?? "", content });
+  }
   const key = planText[`${change.kind}.${change.action}`];
   return key ? t(key) : change.id;
 }
@@ -40,7 +49,7 @@ export function DomainPage() {
   const { domainId = "" } = useParams();
   const { t } = useI18n();
   const [domain, setDomain] = useState<DomainDetail | null>(null);
-  const [plan, setPlan] = useState<SetupChange[] | null>(null);
+  const [plan, setPlan] = useState<SetupPlan | null>(null);
   const [missingSettings, setMissingSettings] = useState<string[] | null>(null);
   const [loadError, setLoadError] = useState<MessageKey | null>(null);
   const [setupError, setSetupError] = useState<string | null>(null);
@@ -56,7 +65,7 @@ export function DomainPage() {
         api<SetupPlan>(`/domains/${domainId}/setup-plan`),
       ]);
       setDomain(detail);
-      setPlan(setupPlan.changes);
+      setPlan(setupPlan);
       setConfirmed([]);
     } catch (error: unknown) {
       if (error instanceof ApiError && error.code === "instance_misconfigured") {
@@ -80,14 +89,42 @@ export function DomainPage() {
         body: JSON.stringify({ confirm: confirmed }),
       });
       setDomain(updated);
-      const setupPlan = await api<SetupPlan>(`/domains/${domainId}/setup-plan`);
-      setPlan(setupPlan.changes);
+      setPlan(await api<SetupPlan>(`/domains/${domainId}/setup-plan`));
     } catch (error: unknown) {
       setSetupError(error instanceof ApiError && error.detail ? error.detail : t("domains.error.setup"));
     } finally {
       setApplying(false);
     }
   }
+
+  async function checkAgain() {
+    setSetupError(null);
+    try {
+      setDomain(await api<DomainDetail>(`/domains/${domainId}/check`, { method: "POST" }));
+    } catch (error: unknown) {
+      setSetupError(error instanceof ApiError && error.detail ? error.detail : t("domains.error.setup"));
+    }
+  }
+
+  async function retrySending() {
+    setApplying(true);
+    setSetupError(null);
+    try {
+      const updated = await api<DomainDetail>(`/domains/${domainId}/sending`, {
+        method: "POST",
+        body: JSON.stringify({ confirm: confirmed }),
+      });
+      setDomain(updated);
+      setPlan(await api<SetupPlan>(`/domains/${domainId}/setup-plan`));
+    } catch (error: unknown) {
+      setSetupError(error instanceof ApiError && error.detail ? error.detail : t("domains.error.setup"));
+    } finally {
+      setApplying(false);
+    }
+  }
+
+  const changes = plan?.changes ?? [];
+  const unverified = domain?.sending.records.filter((record) => record.status !== "verified") ?? [];
 
   return (
     <>
@@ -107,20 +144,45 @@ export function DomainPage() {
         <>
           <p className="domain-statuses">
             <span>
-              {t("domains.sending")}: <strong>{t("domains.status.not_set_up")}</strong>
+              {t("domains.sending")}: <strong>{t(sendingStatusKey(domain.sending.status))}</strong>
             </span>
             <span>
               {t("domains.receiving")}: <strong>{t(receivingStatusKey(domain.receiving.status))}</strong>
             </span>
-            <button type="button" onClick={() => void load()}>
+            <button type="button" onClick={() => void checkAgain()}>
               {t("domains.checkAgain")}
             </button>
           </p>
+          {domain.sending.error ? <p className="error">{domain.sending.error}</p> : null}
+          {unverified.length > 0 ? (
+            <section>
+              <h2>{t("domains.sending.records")}</h2>
+              <ul>
+                {unverified.map((record) => (
+                  <li key={`${record.type}:${record.name}`}>
+                    {record.type} {record.name} — {record.status}
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ) : null}
+          {domain.sendingRequested && (domain.sending.status === "not_set_up" || domain.sending.status === "failed") ? (
+            <button type="button" disabled={applying} onClick={() => void retrySending()}>
+              {applying ? t("domains.sending.retrying") : t("domains.sending.retry")}
+            </button>
+          ) : null}
           {plan ? (
             <section>
               <h2>{t("domains.plan.title")}</h2>
+              {plan.sending ? (
+                <p>
+                  {fill(t(plan.sending.regionDiffers ? "domains.sending.regionDiffers" : "domains.sending.region"), {
+                    region: plan.sending.region,
+                  })}
+                </p>
+              ) : null}
               <ul className="plan">
-                {plan.map((change) => (
+                {changes.map((change) => (
                   <li key={change.id}>
                     {change.requiresConfirmation ? (
                       <label className="checkbox">
@@ -144,7 +206,7 @@ export function DomainPage() {
               <button
                 type="button"
                 className="primary"
-                disabled={applying || plan.some((change) => change.requiresConfirmation && !confirmed.includes(change.id))}
+                disabled={applying || changes.some((change) => change.requiresConfirmation && !confirmed.includes(change.id))}
                 onClick={() => void apply()}
               >
                 {applying ? t("domains.plan.applying") : t("domains.plan.apply")}

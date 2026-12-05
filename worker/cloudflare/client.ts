@@ -104,12 +104,12 @@ export async function listDnsRecords(token: string, zoneId: string): Promise<Dns
 export async function createDnsRecord(
   token: string,
   zoneId: string,
-  record: { type: string; name: string; content: string },
+  record: { type: string; name: string; content: string; priority?: number },
 ): Promise<DnsRecord> {
   const body = await cf<DnsResult>(token, `/zones/${zoneId}/dns_records`, {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ ...record, ttl: 1 }),
+    body: JSON.stringify({ ...record, ttl: 1, proxied: false }),
   });
   return asDnsRecord(body.result);
 }

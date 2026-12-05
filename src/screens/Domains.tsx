@@ -4,11 +4,13 @@ import type { DomainListResponse, DomainSummary, ZoneListResponse, ZoneSummary }
 import { useI18n } from "../i18n/I18nProvider";
 import type { MessageKey } from "../i18n/catalogues";
 import { api, ApiError } from "../lib/api";
-import { receivingStatusKey } from "./receiving-status";
+import { receivingStatusKey, sendingStatusKey } from "./receiving-status";
 
 const settingExplanation: Record<string, MessageKey> = {
   CLOUDFLARE_API_TOKEN: "domains.config.cloudflareApiToken",
   CLOUDFLARE_ACCOUNT_ID: "domains.config.cloudflareAccountId",
+  RESEND_API_KEY: "domains.config.resendApiKey",
+  RESEND_REGION: "domains.config.resendRegion",
 };
 
 /** Lists Domains and lets the Owner add one from a Cloudflare zone. Adding records the Domain only. */
@@ -126,7 +128,7 @@ export function DomainsPage() {
               </Link>
               <span className="domain-statuses">
                 <span>
-                  {t("domains.sending")}: <strong>{t("domains.status.not_set_up")}</strong>
+                  {t("domains.sending")}: <strong>{t(sendingStatusKey(domain.sending.status))}</strong>
                 </span>
                 <span>
                   {t("domains.receiving")}: <strong>{t(receivingStatusKey(domain.receiving.status))}</strong>

@@ -16,6 +16,7 @@ export type FakeDnsRecord = {
   priority?: number;
   ttl: number;
   locked: boolean;
+  proxied?: boolean;
   /** Set when Email Routing created the record, so disable can remove it. */
   managedByEmailRouting: boolean;
 };
@@ -287,7 +288,14 @@ function publicDns(record: FakeDnsRecord) {
 }
 
 async function createDns(zone: Zone, request: Request): Promise<Response> {
-  const body = (await request.json()) as { type: string; name: string; content: string; ttl?: number; priority?: number };
+  const body = (await request.json()) as {
+    type: string;
+    name: string;
+    content: string;
+    ttl?: number;
+    priority?: number;
+    proxied?: boolean;
+  };
   const record: FakeDnsRecord = {
     id: recordId(),
     type: body.type,
@@ -297,6 +305,7 @@ async function createDns(zone: Zone, request: Request): Promise<Response> {
     locked: false,
     managedByEmailRouting: false,
     ...(body.priority === undefined ? {} : { priority: body.priority }),
+    ...(body.proxied === undefined ? {} : { proxied: body.proxied }),
   };
   zone.records.push(record);
   return cf(publicDns(record));

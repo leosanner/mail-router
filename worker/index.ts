@@ -7,6 +7,8 @@ import type {
   OwnerProfile,
   Preferences,
   ReceivingStatus,
+  SendingView,
+  SetupChange,
   SetupPlan,
   ZoneListResponse,
 } from "../shared/api-types";
@@ -34,11 +36,17 @@ import {
   recordCatchAllSet,
   recordDmarcCreated,
   recordEmailRoutingEnabled,
+  recordResendDomain,
+  recordSendingError,
+  recordSendingRequested,
   type DomainRow,
 } from "./db/domains";
 import { getPreferences, saveLanguage } from "./db/preferences";
+import { ResendError, ResendRejected, ensureResendDomain, getResendDomain, verifyResendDomain } from "./resend/client";
+import { SettingsMissing, resendSettings } from "./resend/config";
 import { applyDnsChanges, planDns } from "./setup/dns";
 import { emailWorkerName, planReceiving, receivingStatus } from "./setup/receiving";
+import { applyResendRecords, planResendRecords, sendingView } from "./setup/sending";
 
 type AppEnv = GateEnv & { Variables: GateEnv["Variables"] & { db: Db } };
 
@@ -79,25 +87,31 @@ app.get("/zones", database, async (c) => {
 });
 
 /** What the API shows for a Domain. Receiving is live once the caller has checked Cloudflare. */
-function presentDomain(row: DomainRow, receiving: ReceivingStatus = "not_set_up"): DomainSummary {
+const notSending: SendingView = { status: "not_set_up", error: null, records: [] };
+
+function presentDomain(
+  row: DomainRow,
+  receiving: ReceivingStatus = "not_set_up",
+  sending: SendingView = notSending,
+): DomainSummary {
   return {
     id: row.id,
     name: row.name,
     zoneId: row.cloudflareZoneId,
     sendingRequested: row.sendingRequested,
     rejectUnmatched: row.rejectUnmatched,
-    sending: { status: "not_set_up" },
+    sending,
     receiving: { status: receiving },
   };
 }
 
-async function setupChanges(token: string, env: Bindings, domain: DomainRow) {
+async function setupChanges(token: string, env: Bindings, db: Db, domain: DomainRow) {
   const [routing, catchAll, records] = await Promise.all([
     getEmailRouting(token, domain.cloudflareZoneId),
     getCatchAll(token, domain.cloudflareZoneId),
     listDnsRecords(token, domain.cloudflareZoneId),
   ]);
-  return [
+  const changes: SetupChange[] = [
     ...planDns(domain.name, records),
     ...planReceiving({
       routing,
@@ -106,6 +120,45 @@ async function setupChanges(token: string, env: Bindings, domain: DomainRow) {
       catchAllOwned: domain.catchAllSetByMailRouter,
     }),
   ];
+  if (!domain.sendingRequested) return { changes, sending: null };
+
+  const resend = resendSettings(env);
+  if ("missing" in resend) throw new SettingsMissing(resend.missing);
+  try {
+    const ensured = await ensureResendDomain(resend.apiKey, domain.name, resend.region);
+    await recordResendDomain(db, domain.id, ensured.domain.id, ensured.created);
+    return {
+      changes: [...changes, ...planResendRecords(domain.name, ensured.domain.records, records)],
+      sending: {
+        region: ensured.domain.region,
+        regionDiffers: ensured.domain.region !== resend.region,
+        error: null,
+      },
+    };
+  } catch (error) {
+    if (error instanceof ResendRejected) {
+      await recordSendingError(db, domain.id, error.message);
+      return {
+        changes,
+        sending: { region: resend.region, regionDiffers: false, error: error.message },
+      };
+    }
+    throw error;
+  }
+}
+
+function providerFailure(error: unknown): { provider: "cloudflare" | "resend"; message: string } | null {
+  if (error instanceof CloudflareError) return { provider: "cloudflare", message: error.message };
+  if (error instanceof ResendError) return { provider: "resend", message: error.message };
+  return null;
+}
+
+async function liveSending(env: Bindings, row: DomainRow): Promise<SendingView> {
+  if (!row.resendDomainId) return sendingView(null, row.lastSendingError);
+  const resend = resendSettings(env);
+  if ("missing" in resend) return sendingView(null, row.lastSendingError);
+  const domain = await getResendDomain(resend.apiKey, row.resendDomainId);
+  return sendingView(domain, row.lastSendingError);
 }
 
 async function liveReceiving(token: string, env: Bindings, row: DomainRow): Promise<ReceivingStatus> {
@@ -119,9 +172,9 @@ async function liveReceiving(token: string, env: Bindings, row: DomainRow): Prom
   });
 }
 
-function presentDetail(row: DomainRow, receiving: ReceivingStatus): DomainDetail {
+function presentDetail(row: DomainRow, receiving: ReceivingStatus, sending: SendingView = notSending): DomainDetail {
   return {
-    ...presentDomain(row, receiving),
+    ...presentDomain(row, receiving, sending),
     created: {
       emailRouting: row.emailRoutingEnabledByMailRouter,
       catchAll: row.catchAllSetByMailRouter,
@@ -171,13 +224,16 @@ app.get("/domains", database, async (c) => {
   const rows = await listDomains(c.get("db"));
   try {
     const body: DomainListResponse = {
-      domains: await Promise.all(rows.map(async (row) => presentDomain(row, await liveReceiving(settings.token, c.env, row)))),
+      domains: await Promise.all(
+        rows.map(async (row) =>
+          presentDomain(row, await liveReceiving(settings.token, c.env, row), await liveSending(c.env, row)),
+        ),
+      ),
     };
     return c.json(body);
   } catch (error) {
-    if (error instanceof CloudflareError) {
-      return c.json({ error: "provider_error", provider: "cloudflare", step: "read_zone", message: error.message }, 502);
-    }
+    const failure = providerFailure(error);
+    if (failure) return c.json({ error: "provider_error", provider: failure.provider, step: "read_zone", message: failure.message }, 502);
     throw error;
   }
 });
@@ -190,11 +246,12 @@ app.get("/domains/:id", database, async (c) => {
   if (!domain) return c.json({ error: "not_found" }, 404);
 
   try {
-    return c.json(presentDetail(domain, await liveReceiving(settings.token, c.env, domain)));
+    return c.json(
+      presentDetail(domain, await liveReceiving(settings.token, c.env, domain), await liveSending(c.env, domain)),
+    );
   } catch (error) {
-    if (error instanceof CloudflareError) {
-      return c.json({ error: "provider_error", provider: "cloudflare", step: "read_zone", message: error.message }, 502);
-    }
+    const failure = providerFailure(error);
+    if (failure) return c.json({ error: "provider_error", provider: failure.provider, step: "read_zone", message: failure.message }, 502);
     throw error;
   }
 });
@@ -207,12 +264,16 @@ app.get("/domains/:id/setup-plan", database, async (c) => {
   if (!domain) return c.json({ error: "not_found" }, 404);
 
   try {
-    const body: SetupPlan = { changes: await setupChanges(settings.token, c.env, domain) };
+    const planned = await setupChanges(settings.token, c.env, c.get("db"), domain);
+    const body: SetupPlan = {
+      changes: planned.changes,
+      ...(planned.sending ? { sending: planned.sending } : {}),
+    };
     return c.json(body);
   } catch (error) {
-    if (error instanceof CloudflareError) {
-      return c.json({ error: "provider_error", provider: "cloudflare", step: "read_zone", message: error.message }, 502);
-    }
+    if (error instanceof SettingsMissing) return c.json({ error: "instance_misconfigured", settings: error.settings }, 503);
+    const failure = providerFailure(error);
+    if (failure) return c.json({ error: "provider_error", provider: failure.provider, step: "read_zone", message: failure.message }, 502);
     throw error;
   }
 });
@@ -233,11 +294,11 @@ app.post("/domains/:id/setup", database, async (c) => {
   const workerName = emailWorkerName(c.env);
   let changes;
   try {
-    changes = await setupChanges(settings.token, c.env, domain);
+    changes = (await setupChanges(settings.token, c.env, c.get("db"), domain)).changes;
   } catch (error) {
-    if (error instanceof CloudflareError) {
-      return c.json({ error: "provider_error", provider: "cloudflare", step: "read_zone", message: error.message }, 502);
-    }
+    if (error instanceof SettingsMissing) return c.json({ error: "instance_misconfigured", settings: error.settings }, 503);
+    const failure = providerFailure(error);
+    if (failure) return c.json({ error: "provider_error", provider: failure.provider, step: "read_zone", message: failure.message }, 502);
     throw error;
   }
 
@@ -249,6 +310,7 @@ app.post("/domains/:id/setup", database, async (c) => {
   try {
     const dmarcId = await applyDnsChanges(settings.token, domain.cloudflareZoneId, domain.name, changes);
     if (dmarcId) await recordDmarcCreated(db, domain.id, dmarcId);
+    await applyResendRecords(settings.token, domain.cloudflareZoneId, changes);
   } catch (error) {
     if (error instanceof CloudflareError) {
       return c.json({ error: "provider_error", provider: "cloudflare", step: "update_dns", message: error.message }, 502);
@@ -296,11 +358,63 @@ app.post("/domains/:id/setup", database, async (c) => {
       catchAll: liveCatchAll,
       workerName,
     });
-    return c.json(presentDetail(updated, status));
-  } catch (error) {
-    if (error instanceof CloudflareError) {
-      return c.json({ error: "provider_error", provider: "cloudflare", step: "read_zone", message: error.message }, 502);
+    const resend = resendSettings(c.env);
+    if (updated.resendDomainId && updated.sendingRequested && !("missing" in resend)) {
+      await verifyResendDomain(resend.apiKey, updated.resendDomainId);
     }
+    const fresh = (await findDomain(db, domain.id)) ?? updated;
+    return c.json(presentDetail(fresh, status, await liveSending(c.env, fresh)));
+  } catch (error) {
+    const failure = providerFailure(error);
+    if (failure) return c.json({ error: "provider_error", provider: failure.provider, step: "read_zone", message: failure.message }, 502);
+    throw error;
+  }
+});
+
+app.post("/domains/:id/check", database, async (c) => {
+  const settings = cloudflareSettings(c.env);
+  if ("missing" in settings) return c.json({ error: "instance_misconfigured", settings: settings.missing }, 503);
+  const domain = await findDomain(c.get("db"), c.req.param("id"));
+  if (!domain) return c.json({ error: "not_found" }, 404);
+  const resend = resendSettings(c.env);
+  if (domain.resendDomainId && !("missing" in resend)) await verifyResendDomain(resend.apiKey, domain.resendDomainId);
+  const fresh = (await findDomain(c.get("db"), domain.id)) ?? domain;
+  return c.json(presentDetail(fresh, await liveReceiving(settings.token, c.env, fresh), await liveSending(c.env, fresh)));
+});
+
+app.post("/domains/:id/sending", database, async (c) => {
+  const settings = cloudflareSettings(c.env);
+  if ("missing" in settings) return c.json({ error: "instance_misconfigured", settings: settings.missing }, 503);
+  const existing = await findDomain(c.get("db"), c.req.param("id"));
+  if (!existing) return c.json({ error: "not_found" }, 404);
+  const db = c.get("db");
+  await recordSendingRequested(db, existing.id);
+  const domain = (await findDomain(db, existing.id)) ?? existing;
+  const body: unknown = await c.req.json().catch(() => ({}));
+  const confirm = new Set(Array.isArray((body as { confirm?: unknown }).confirm) ? (body as { confirm: string[] }).confirm : []);
+
+  let planned;
+  try {
+    planned = await setupChanges(settings.token, c.env, db, domain);
+  } catch (error) {
+    if (error instanceof SettingsMissing) return c.json({ error: "instance_misconfigured", settings: error.settings }, 503);
+    const failure = providerFailure(error);
+    if (failure) return c.json({ error: "provider_error", provider: failure.provider, step: "read_zone", message: failure.message }, 502);
+    throw error;
+  }
+  const missing = planned.changes.filter((change) => change.requiresConfirmation && !confirm.has(change.id));
+  if (missing.length > 0) return c.json({ error: "confirmation_required", changes: missing }, 409);
+
+  try {
+    await applyResendRecords(settings.token, domain.cloudflareZoneId, planned.changes);
+    const fresh = (await findDomain(db, domain.id)) ?? domain;
+    const resend = resendSettings(c.env);
+    if (fresh.resendDomainId && !("missing" in resend)) await verifyResendDomain(resend.apiKey, fresh.resendDomainId);
+    const after = (await findDomain(db, domain.id)) ?? fresh;
+    return c.json(presentDetail(after, await liveReceiving(settings.token, c.env, after), await liveSending(c.env, after)));
+  } catch (error) {
+    const failure = providerFailure(error);
+    if (failure) return c.json({ error: "provider_error", provider: failure.provider, step: "write_resend_records", message: failure.message }, 502);
     throw error;
   }
 });

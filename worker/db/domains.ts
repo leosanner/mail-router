@@ -48,6 +48,26 @@ export async function recordEmailRoutingEnabled(db: Db, id: string): Promise<voi
     .where(eq(domains.id, id));
 }
 
+export async function recordResendDomain(db: Db, id: string, resendDomainId: string, created: boolean): Promise<void> {
+  await db
+    .update(domains)
+    .set({
+      resendDomainId,
+      ...(created ? { resendDomainCreatedByMailRouter: true } : {}),
+      lastSendingError: null,
+      updatedAt: sql`now()`,
+    })
+    .where(eq(domains.id, id));
+}
+
+export async function recordSendingRequested(db: Db, id: string): Promise<void> {
+  await db.update(domains).set({ sendingRequested: true, updatedAt: sql`now()` }).where(eq(domains.id, id));
+}
+
+export async function recordSendingError(db: Db, id: string, message: string): Promise<void> {
+  await db.update(domains).set({ lastSendingError: message, updatedAt: sql`now()` }).where(eq(domains.id, id));
+}
+
 export async function recordDmarcCreated(db: Db, id: string, recordId: string): Promise<void> {
   await db.update(domains).set({ dmarcRecordId: recordId, updatedAt: sql`now()` }).where(eq(domains.id, id));
 }
