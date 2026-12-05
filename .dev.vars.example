@@ -1,3 +1,7 @@
-DATABASE_URL=postgresql://user:pass@ep-xxx.aws.neon.tech/neondb?sslmode=require
-RESEND_API_KEY=re_xxx
-CLOUDFLARE_API_TOKEN=xxx
+# Worker configuration for `npm run dev`. Copy to .dev.vars (never committed).
+# In production these are set in Cloudflare instead; see docs/deploy-your-own.md.
+
+# Neon Auth URL of your Neon project (Neon console → Auth). Its JWKS verifies sign-ins.
+NEON_AUTH_BASE_URL=https://ep-xxx.neonauth.sa-east-1.aws.neon.tech/neondb/auth
+# The Allowlist: comma-separated Google account emails allowed into this Instance.
+ALLOWED_EMAILS=owner@example.com

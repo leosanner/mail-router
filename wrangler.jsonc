@@ -9,14 +9,10 @@
     "run_worker_first": ["/api/*"]
   },
   "observability": { "enabled": true },
-  "vars": {
-    // Your Neon Auth URL (neon neon-auth status). Used to verify JWTs via <url>/.well-known/jwks.json
-    "NEON_AUTH_BASE_URL": "",
-    // Cloudflare account ID that owns the zones (dashboard → right sidebar)
-    "CLOUDFLARE_ACCOUNT_ID": "",
-    // Name of this worker; used as the Email Routing catch-all target
-    "WORKER_NAME": "mail-router"
-  }
-  // Secrets (wrangler secret put <NAME>, and .dev.vars locally):
-  //   DATABASE_URL, RESEND_API_KEY, CLOUDFLARE_API_TOKEN
+  // Nothing Instance-specific lives here (ADR-0005). Each Instance sets its
+  // configuration in Cloudflare, and keep_vars stops deploys from erasing it:
+  //   vars:    NEON_AUTH_BASE_URL, ALLOWED_EMAILS
+  //   secrets: DATABASE_URL (wrangler secret put DATABASE_URL)
+  // Locally, all of them go in .dev.vars (see .dev.vars.example).
+  "keep_vars": true
 }

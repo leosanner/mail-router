@@ -1,0 +1,55 @@
+import { exportJWK, generateKeyPair, SignJWT, type CryptoKey, type JWK } from "jose";
+import { vi } from "vitest";
+
+/** The Neon Auth URL the tests configure the Worker with (see vitest.config.ts). */
+export const NEON_AUTH_BASE_URL = "https://auth.example.com/neondb/auth";
+export const JWKS_URL = `${NEON_AUTH_BASE_URL}/.well-known/jwks.json`;
+
+const KID = "test-key";
+
+type KeyPair = { privateKey: CryptoKey; publicJwk: JWK };
+
+async function newKeyPair(): Promise<KeyPair> {
+  const { privateKey, publicKey } = await generateKeyPair("EdDSA", { crv: "Ed25519", extractable: true });
+  return { privateKey, publicJwk: { ...(await exportJWK(publicKey)), kid: KID, alg: "EdDSA" } };
+}
+
+const trusted = await newKeyPair();
+
+/**
+ * Serves the trusted public key from the Instance's JWKS URL, the way Neon Auth would.
+ * Every other outbound request fails, so tests never reach the network.
+ */
+export function stubNeonAuthJwks() {
+  const realFetch = globalThis.fetch;
+  vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+    const url = input instanceof Request ? input.url : String(input);
+    if (url === JWKS_URL) return Response.json({ keys: [trusted.publicJwk] });
+    if (url.startsWith("http://example.com/")) return realFetch(input, init);
+    throw new Error(`Unexpected outbound request in test: ${url}`);
+  });
+}
+
+type TokenOptions = {
+  email?: string;
+  emailVerified?: boolean;
+  sub?: string;
+  expiresIn?: string | number;
+  /** Sign with a key that is not in the Instance's JWKS (same kid). */
+  untrustedKey?: boolean;
+};
+
+/** A Neon Auth-style JWT: the Better Auth session user as payload, `sub` = user id. */
+export async function signToken(options: TokenOptions = {}): Promise<string> {
+  const key = options.untrustedKey ? (await newKeyPair()).privateKey : trusted.privateKey;
+  return new SignJWT({
+    email: options.email ?? "owner@example.com",
+    emailVerified: options.emailVerified ?? true,
+    name: "Test Owner",
+  })
+    .setProtectedHeader({ alg: "EdDSA", kid: KID, typ: "JWT" })
+    .setSubject(options.sub ?? "user-123")
+    .setIssuedAt()
+    .setExpirationTime(options.expiresIn ?? "15m")
+    .sign(key);
+}
