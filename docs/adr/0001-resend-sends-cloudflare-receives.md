@@ -1,0 +1,3 @@
+# Resend sends, Cloudflare Email Routing receives
+
+Outbound mail goes through Resend; inbound mail arrives through Cloudflare Email Routing into our own Worker, which stores it as the source of truth (forwarding to a personal inbox is optional, per Address). Neither provider does both well and cheaply: Resend's inbound is limited and Cloudflare cannot send arbitrary outbound mail. The consequence is that every Domain must have its DNS on Cloudflare, so Mail Router refuses Domains that are not Cloudflare zones rather than supporting them half-way. The two providers' DNS records do not collide: Resend uses the `send.` subdomain and `resend._domainkey`, Cloudflare uses the root MX and SPF.

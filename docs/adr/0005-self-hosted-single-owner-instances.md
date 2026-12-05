@@ -1,0 +1,3 @@
+# Open source, self-hosted, one Owner per Instance
+
+Mail Router is MIT-licensed and meant to be deployed by each person on their own Cloudflare, Neon and Resend accounts, giving one Instance per Owner (plus whoever is on that Instance's Allowlist). There is no shared, multi-tenant hosted service. Therefore nothing specific to any Instance lives in the repository: domains, emails, account IDs and secrets belong to each Instance's configuration, and docs and examples use `example.com`. Multi-tenancy was rejected because a shared sending service needs abuse controls and one tenant's spam would suspend the Resend account for everyone.
