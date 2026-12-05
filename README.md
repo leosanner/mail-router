@@ -20,8 +20,26 @@ React + Vite, a single Cloudflare Worker (Hono API + email handler), Neon Postgr
 - [GLOSSARY.md](./GLOSSARY.md): the project's vocabulary
 - [docs/adr/](./docs/adr/): architecture decisions
 - [AGENTS.md](./AGENTS.md): how AI agents (and humans) work in this repo
+- [docs/deploy-your-own.md](./docs/deploy-your-own.md): create your own Instance
 
-A "Deploy your own" guide arrives with the Foundation spec.
+## Deploy your own
+
+Mail Router has no hosted service: each Owner runs their own Instance. [docs/deploy-your-own.md](./docs/deploy-your-own.md) walks through creating one on Cloudflare and Neon, lists every variable and secret, and ends with a verification checklist.
+
+## Development
+
+```sh
+npm ci
+cp .dev.vars.example .dev.vars   # fill with your Neon dev branch and Allowlist
+cp .env.example .env
+npm run dev                      # app + /api at http://localhost:5173
+
+npm run db:test:up               # Postgres + local Neon HTTP proxy in Docker
+npm test                         # tests in the Workers runtime
+npm run typecheck
+```
+
+See [Local development](./docs/deploy-your-own.md#local-development) for details.
 
 ## License
 
