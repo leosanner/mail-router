@@ -1,0 +1,28 @@
+# Test database (ADR-0006): Postgres behind a local Neon HTTP proxy, so tests run
+# the production @neondatabase/serverless HTTP driver unchanged.
+#   docker compose up -d --wait   then   npm test
+# Keep the Postgres major version equal to your Neon project's (CI uses the same).
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: main
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d main"]
+      interval: 2s
+      timeout: 5s
+      retries: 15
+
+  neon-proxy:
+    image: ghcr.io/timowilhelm/local-neon-http-proxy:main
+    environment:
+      PG_CONNECTION_STRING: postgres://postgres:postgres@postgres:5432/main
+    ports:
+      - "4444:4444"
+    depends_on:
+      postgres:
+        condition: service_healthy
