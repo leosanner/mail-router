@@ -36,7 +36,13 @@ type Zone = FakeZone & {
 
 type Failure = { method: string; path: string; code: number; message: string };
 
-const state: { zones: Zone[]; failure: Failure | null } = { zones: [], failure: null };
+type Destination = { email: string; verified: boolean };
+
+const state: { zones: Zone[]; destinations: Destination[]; failure: Failure | null } = {
+  zones: [],
+  destinations: [],
+  failure: null,
+};
 
 function freshZone(zone: FakeZone): Zone {
   return { id: zone.id, name: zone.name, records: [], routing: { enabled: false, status: "unconfigured" }, catchAll: null };
@@ -44,7 +50,23 @@ function freshZone(zone: FakeZone): Zone {
 
 export function resetFakeCloudflare() {
   state.zones = [];
+  state.destinations = [];
   state.failure = null;
+}
+
+/** A destination address that already exists on the Cloudflare account. */
+export function seedDestination(email: string, verified: boolean) {
+  state.destinations.push({ email: email.toLowerCase(), verified });
+}
+
+export function destinationSnapshot() {
+  return state.destinations.map((destination) => ({ ...destination }));
+}
+
+export function setDestinationVerified(email: string) {
+  const destination = state.destinations.find((candidate) => candidate.email === email.toLowerCase());
+  if (!destination) throw new Error(`Test seeded no destination ${email}`);
+  destination.verified = true;
 }
 
 export function seedZones(zones: FakeZone[]) {
@@ -228,6 +250,24 @@ export async function handleCloudflare(request: Request): Promise<Response> {
         total_pages: Math.max(1, Math.ceil(state.zones.length / perPage)),
       },
     );
+  }
+
+  const destinations = path.match(/^\/accounts\/([^/]+)\/email\/routing\/addresses$/);
+  if (destinations) {
+    if (request.method === "GET") {
+      return cf(state.destinations.map((destination) => ({
+        email: destination.email,
+        verified: destination.verified ? "2020-01-01T00:00:00Z" : null,
+      })));
+    }
+    if (request.method === "POST") {
+      const body = (await request.json()) as { email?: string };
+      const email = (body.email ?? "").toLowerCase();
+      const existing = state.destinations.find((destination) => destination.email === email);
+      if (existing) return cfFailure(409, { code: 2002, message: "Destination already exists" });
+      state.destinations.push({ email, verified: false });
+      return cf({ email, verified: null });
+    }
   }
 
   const routing = path.match(/^\/zones\/([^/]+)\/email\/routing\/dns$/);

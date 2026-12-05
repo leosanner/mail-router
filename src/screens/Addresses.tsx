@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import type { Address, AddressListResponse } from "../../shared/api-types";
+import type { Address, AddressListResponse, ForwardingDestination, ForwardingDestinationList } from "../../shared/api-types";
 import { useI18n } from "../i18n/I18nProvider";
 import type { MessageKey } from "../i18n/catalogues";
 import { api, ApiError } from "../lib/api";
@@ -25,6 +25,8 @@ export function Addresses({
   const [editing, setEditing] = useState<string | null>(null);
   const [draftName, setDraftName] = useState("");
   const [draftSignature, setDraftSignature] = useState("");
+  const [draftDestinations, setDraftDestinations] = useState<string[]>([]);
+  const [destinationChoices, setDestinationChoices] = useState<ForwardingDestination[]>([]);
   const [saving, setSaving] = useState(false);
   const [confirming, setConfirming] = useState<string | null>(null);
 
@@ -61,7 +63,7 @@ export function Addresses({
     try {
       await api<Address>(`/addresses/${address.id}`, {
         method: "PATCH",
-        body: JSON.stringify({ displayName: draftName, signature: draftSignature }),
+        body: JSON.stringify({ displayName: draftName, signature: draftSignature, destinationIds: draftDestinations }),
       });
       setEditing(null);
       await load();
@@ -138,6 +140,28 @@ export function Addresses({
                     <textarea value={draftSignature} onChange={(event) => setDraftSignature(event.target.value)} />
                   </label>
                   <p className="hint">{t("domains.addresses.signatureHint")}</p>
+                  <fieldset className="address-editor">
+                    <legend>{t("domains.addresses.destinations")}</legend>
+                    {destinationChoices.length === 0 ? <p className="hint">{t("destinations.empty")}</p> : null}
+                    {destinationChoices.map((destination) => (
+                      <label key={destination.id} className="checkbox">
+                        <input
+                          type="checkbox"
+                          disabled={destination.status !== "verified"}
+                          checked={draftDestinations.includes(destination.id)}
+                          onChange={(event) =>
+                            setDraftDestinations((current) =>
+                              event.target.checked
+                                ? [...current, destination.id]
+                                : current.filter((id) => id !== destination.id),
+                            )
+                          }
+                        />
+                        {destination.email}
+                        {destination.status === "verified" ? "" : ` — ${t("destinations.pending")}`}
+                      </label>
+                    ))}
+                  </fieldset>
                   <div className="address-actions">
                     <button type="submit" className="primary" disabled={saving}>
                       {saving ? t("domains.addresses.saving") : t("domains.addresses.save")}
@@ -155,7 +179,11 @@ export function Addresses({
                       setEditing(address.id);
                       setDraftName(address.displayName);
                       setDraftSignature(address.signature);
+                      setDraftDestinations(address.destinationIds);
                       setConfirming(null);
+                      void api<ForwardingDestinationList>("/forwarding-destinations")
+                        .then((body) => setDestinationChoices(body.destinations))
+                        .catch(() => setDestinationChoices([]));
                     }}
                   >
                     {t("domains.addresses.edit")}

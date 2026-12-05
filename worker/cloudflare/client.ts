@@ -126,6 +126,36 @@ export async function deleteDnsRecord(token: string, zoneId: string, recordId: s
   await cf(token, `/zones/${zoneId}/dns_records/${recordId}`, { method: "DELETE" });
 }
 
+export type DestinationAddress = { email: string; verified: boolean };
+
+/** Destination addresses on the account. `verified` is false until the Owner confirms Cloudflare's email. */
+export async function listDestinationAddresses(token: string, accountId: string): Promise<DestinationAddress[]> {
+  const destinations: DestinationAddress[] = [];
+  let page = 1;
+  let totalPages = 1;
+  while (page <= totalPages) {
+    const query = new URLSearchParams({ per_page: "50", page: String(page) });
+    const body = await cf<{ email: string; verified: string | null }[]>(
+      token,
+      `/accounts/${accountId}/email/routing/addresses?${query}`,
+    );
+    for (const destination of body.result) {
+      destinations.push({ email: destination.email.toLowerCase(), verified: destination.verified !== null });
+    }
+    totalPages = body.result_info?.total_pages ?? 1;
+    page += 1;
+  }
+  return destinations;
+}
+
+export async function createDestinationAddress(token: string, accountId: string, email: string): Promise<void> {
+  await cf(token, `/accounts/${accountId}/email/routing/addresses`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ email }),
+  });
+}
+
 /** Points the zone's catch-all rule at this Worker. Creates the rule when Email Routing has none. */
 export async function setCatchAll(token: string, zoneId: string, workerName: string): Promise<void> {
   await cf(token, `/zones/${zoneId}/email/routing/rules/catch_all`, {

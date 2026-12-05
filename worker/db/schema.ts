@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { boolean, check, pgTable, text, timestamp, unique } from "drizzle-orm/pg-core";
+import { boolean, check, pgTable, primaryKey, text, timestamp, unique } from "drizzle-orm/pg-core";
 
 /** One row per Owner, keyed by their Neon Auth user id. */
 export const ownerPreferences = pgTable(
@@ -49,4 +49,26 @@ export const addresses = pgTable(
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [unique("addresses_domain_local_part").on(table.domainId, table.localPart)],
+);
+
+/** A Forwarding destination on the shared list. The Cloudflare address is matched by email. */
+export const forwardingDestinations = pgTable("forwarding_destinations", {
+  id: text("id").primaryKey(),
+  email: text("email").notNull().unique(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** Which Verified destinations an Address copies inbound mail to. */
+export const addressDestinations = pgTable(
+  "address_destinations",
+  {
+    addressId: text("address_id")
+      .notNull()
+      .references(() => addresses.id, { onDelete: "cascade" }),
+    destinationId: text("destination_id")
+      .notNull()
+      .references(() => forwardingDestinations.id, { onDelete: "cascade" }),
+  },
+  (table) => [primaryKey({ columns: [table.addressId, table.destinationId] })],
 );

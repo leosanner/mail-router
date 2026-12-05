@@ -23,5 +23,7 @@ export default defineConfig({
   test: {
     globalSetup: ["./test/support/global-setup.ts"],
     setupFiles: ["./test/support/setup.ts"],
+    // One database for every file, so files must not insert the same Domain at once.
+    fileParallelism: false,
   },
 });

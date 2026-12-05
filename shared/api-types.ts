@@ -65,7 +65,18 @@ export type Address = {
   displayName: string;
   signature: string;
   canSend: boolean;
+  destinationIds: string[];
 };
+
+export type ForwardingDestinationStatus = "pending" | "verified";
+
+export type ForwardingDestination = {
+  id: string;
+  email: string;
+  status: ForwardingDestinationStatus;
+};
+
+export type ForwardingDestinationList = { destinations: ForwardingDestination[] };
 
 export type AddressListResponse = { addresses: Address[] };
 
@@ -116,6 +127,7 @@ export type ApiErrorCode =
   | "domain_exists"
   | "invalid_local_part"
   | "address_exists"
+  | "destination_not_verified"
   | "provider_error"
   | "confirmation_required";
 

@@ -3,6 +3,8 @@ import { createMiddleware } from "hono/factory";
 import type {
   Address,
   AddressListResponse,
+  ForwardingDestination,
+  ForwardingDestinationList,
   DomainDetail,
   DomainListResponse,
   DomainSummary,
@@ -22,6 +24,8 @@ import {
   enableEmailRouting,
   getCatchAll,
   getEmailRouting,
+  createDestinationAddress,
+  listDestinationAddresses,
   listDnsRecords,
   listZones,
   setCatchAll,
@@ -46,6 +50,15 @@ import {
   recordSendingRequested,
   type DomainRow,
 } from "./db/domains";
+import {
+  deleteForwardingDestination,
+  findForwardingDestination,
+  findForwardingDestinationByEmail,
+  insertForwardingDestination,
+  listAddressDestinationIds,
+  listForwardingDestinations,
+  replaceAddressDestinations,
+} from "./db/forwarding-destinations";
 import { getPreferences, saveLanguage } from "./db/preferences";
 import { ResendError, ResendRejected, ensureResendDomain, getResendDomain, verifyResendDomain } from "./resend/client";
 import { SettingsMissing, resendSettings } from "./resend/config";
@@ -261,7 +274,11 @@ app.get("/domains/:id", database, async (c) => {
   }
 });
 
-function presentAddress(row: { id: string; domainId: string; localPart: string; displayName: string; signature: string }, canSend: boolean): Address {
+function presentAddress(
+  row: { id: string; domainId: string; localPart: string; displayName: string; signature: string },
+  canSend: boolean,
+  destinationIds: string[],
+): Address {
   return {
     id: row.id,
     domainId: row.domainId,
@@ -269,6 +286,7 @@ function presentAddress(row: { id: string; domainId: string; localPart: string; 
     displayName: row.displayName,
     signature: row.signature,
     canSend,
+    destinationIds,
   };
 }
 
@@ -289,8 +307,13 @@ app.get("/domains/:id/addresses", database, async (c) => {
   const domain = await findDomain(c.get("db"), c.req.param("id"));
   if (!domain) return c.json({ error: "not_found" }, 404);
   const sending = await liveSending(c.env, domain);
+  const rows = await listAddresses(c.get("db"), domain.id);
   const body: AddressListResponse = {
-    addresses: (await listAddresses(c.get("db"), domain.id)).map((row) => presentAddress(row, sending.status === "active")),
+    addresses: await Promise.all(
+      rows.map(async (row) =>
+        presentAddress(row, sending.status === "active", await listAddressDestinationIds(c.get("db"), row.id)),
+      ),
+    ),
   };
   return c.json(body);
 });
@@ -316,7 +339,7 @@ app.post("/domains/:id/addresses", database, async (c) => {
     throw error;
   }
   const sending = await liveSending(c.env, domain);
-  return c.json(presentAddress(row, sending.status === "active"), 201);
+  return c.json(presentAddress(row, sending.status === "active", []), 201);
 });
 
 app.patch("/addresses/:id", database, async (c) => {
@@ -325,6 +348,26 @@ app.patch("/addresses/:id", database, async (c) => {
   const body: unknown = await c.req.json().catch(() => null);
   if (typeof body !== "object" || body === null) return c.json({ error: "invalid_request" }, 400);
   if ("localPart" in body) return c.json({ error: "invalid_request" }, 400);
+  if ("destinationIds" in body) {
+    const requested = (body as { destinationIds?: unknown }).destinationIds;
+    if (!Array.isArray(requested) || requested.some((id) => typeof id !== "string")) {
+      return c.json({ error: "invalid_request" }, 400);
+    }
+    const settings = cloudflareSettings(c.env);
+    if ("missing" in settings) return c.json({ error: "instance_misconfigured", settings: settings.missing }, 503);
+    const chosen = [];
+    for (const id of requested) {
+      const destination = await findForwardingDestination(c.get("db"), id);
+      if (!destination) return c.json({ error: "not_found" }, 404);
+      chosen.push(destination);
+    }
+    const live = await listDestinationAddresses(settings.token, settings.accountId);
+    const verified = new Set(live.filter((destination) => destination.verified).map((destination) => destination.email));
+    if (chosen.some((destination) => !verified.has(destination.email))) {
+      return c.json({ error: "destination_not_verified" }, 409);
+    }
+    await replaceAddressDestinations(c.get("db"), address.id, requested);
+  }
   const displayName = "displayName" in body ? (body as { displayName?: unknown }).displayName : address.displayName;
   const signature = "signature" in body ? (body as { signature?: unknown }).signature : address.signature;
   if (typeof displayName !== "string" || typeof signature !== "string") return c.json({ error: "invalid_request" }, 400);
@@ -332,7 +375,7 @@ app.patch("/addresses/:id", database, async (c) => {
   if (!updated) return c.json({ error: "not_found" }, 404);
   const domain = await findDomain(c.get("db"), updated.domainId);
   const sending = domain ? await liveSending(c.env, domain) : notSending;
-  return c.json(presentAddress(updated, sending.status === "active"));
+  return c.json(presentAddress(updated, sending.status === "active", await listAddressDestinationIds(c.get("db"), updated.id)));
 });
 
 app.delete("/addresses/:id", database, async (c) => {
@@ -502,6 +545,62 @@ app.post("/domains/:id/sending", database, async (c) => {
     if (failure) return c.json({ error: "provider_error", provider: failure.provider, step: "write_resend_records", message: failure.message }, 502);
     throw error;
   }
+});
+
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+app.get("/forwarding-destinations", database, async (c) => {
+  const settings = cloudflareSettings(c.env);
+  if ("missing" in settings) return c.json({ error: "instance_misconfigured", settings: settings.missing }, 503);
+  try {
+    const live = await listDestinationAddresses(settings.token, settings.accountId);
+    const verified = new Set(live.filter((destination) => destination.verified).map((destination) => destination.email));
+    const body: ForwardingDestinationList = {
+      destinations: (await listForwardingDestinations(c.get("db"))).map((row) => ({
+        id: row.id,
+        email: row.email,
+        status: verified.has(row.email) ? "verified" : "pending",
+      })),
+    };
+    return c.json(body);
+  } catch (error) {
+    const failure = providerFailure(error);
+    if (failure) return c.json({ error: "provider_error", provider: failure.provider, step: "read_destinations", message: failure.message }, 502);
+    throw error;
+  }
+});
+
+app.post("/forwarding-destinations", database, async (c) => {
+  const settings = cloudflareSettings(c.env);
+  if ("missing" in settings) return c.json({ error: "instance_misconfigured", settings: settings.missing }, 503);
+  const body: unknown = await c.req.json().catch(() => null);
+  const raw = typeof body === "object" && body !== null ? (body as { email?: unknown }).email : undefined;
+  if (typeof raw !== "string") return c.json({ error: "invalid_request" }, 400);
+  const email = raw.trim().toLowerCase();
+  if (!EMAIL.test(email)) return c.json({ error: "invalid_request" }, 400);
+
+  try {
+    const live = await listDestinationAddresses(settings.token, settings.accountId);
+    const existing = live.find((destination) => destination.email === email);
+    if (!existing) await createDestinationAddress(settings.token, settings.accountId, email);
+    const row = (await findForwardingDestinationByEmail(c.get("db"), email)) ?? (await insertForwardingDestination(c.get("db"), email));
+    const destination: ForwardingDestination = {
+      id: row.id,
+      email: row.email,
+      status: existing?.verified ? "verified" : "pending",
+    };
+    return c.json(destination, 201);
+  } catch (error) {
+    const failure = providerFailure(error);
+    if (failure) return c.json({ error: "provider_error", provider: failure.provider, step: "create_destination", message: failure.message }, 502);
+    throw error;
+  }
+});
+
+app.delete("/forwarding-destinations/:id", database, async (c) => {
+  const deleted = await deleteForwardingDestination(c.get("db"), c.req.param("id"));
+  if (!deleted) return c.json({ error: "not_found" }, 404);
+  return c.body(null, 204);
 });
 
 app.get("/me", database, async (c) => {
