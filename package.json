@@ -10,7 +10,9 @@
     "cf-typegen": "wrangler types worker/worker-configuration.d.ts",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
-    "typecheck": "tsc -b"
+    "typecheck": "tsc -b",
+    "test": "vitest run",
+    "test:watch": "vitest"
   },
   "dependencies": {
     "@neon/auth": "^0.8.2",
@@ -26,6 +28,7 @@
   },
   "devDependencies": {
     "@cloudflare/vite-plugin": "^1.72.1",
+    "@cloudflare/vitest-plugin": "^1.10.3",
     "@types/node": "^26.6.11",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
@@ -34,6 +37,7 @@
     "drizzle-kit": "^0.31.11",
     "typescript": "^7.0.2",
     "vite": "^8.4.1",
+    "vitest": "^5.1.2",
     "wrangler": "^4.171.0"
   }
 }
