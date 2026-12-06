@@ -43,6 +43,7 @@ button, select {
 }
 button:disabled { opacity: 0.6; cursor: default; }
 button.primary { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
+button.danger { background: var(--danger); color: #fff; border-color: var(--danger); }
 
 .error { color: var(--danger); margin-top: 1rem; }
 
@@ -65,7 +66,9 @@ button.primary { background: var(--accent); color: var(--accent-text); border-co
   border-bottom: 1px solid var(--border);
 }
 .brand { font-weight: 600; }
-.shell-nav { flex: 1; }
+.shell-nav { flex: 1; display: flex; gap: 1rem; }
+.shell-nav a { color: var(--muted); text-decoration: none; }
+.shell-nav a[aria-current="page"] { color: var(--text); font-weight: 600; }
 .shell-main { padding: 2rem 1.5rem; max-width: 60rem; width: 100%; margin: 0 auto; }
 
 .account-menu { position: relative; }
@@ -89,3 +92,64 @@ button.primary { background: var(--accent); color: var(--accent-text); border-co
 .language-toggle label { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; }
 .language-toggle span { color: var(--muted); font-size: 0.9rem; }
 .language-toggle .error { margin: 0.5rem 0 0; font-size: 0.85rem; }
+
+h2 { font-size: 1.1rem; margin: 0 0 0.5rem; }
+.notice {
+  padding: 1rem 1.25rem;
+  margin-bottom: 1.5rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+.notice ul { margin: 0; padding-left: 1.25rem; }
+.notice li { margin: 0.5rem 0; }
+
+.add-domain { display: flex; flex-wrap: wrap; gap: 0.75rem 1rem; align-items: end; margin-bottom: 1.5rem; }
+.add-domain label { display: grid; gap: 0.25rem; color: var(--muted); font-size: 0.9rem; }
+.add-domain select { min-width: 16rem; }
+.checkbox { display: flex; flex-direction: row; align-items: center; gap: 0.5rem; padding-bottom: 0.55rem; }
+
+.domain-list { list-style: none; padding: 0; margin: 0; display: grid; gap: 0.75rem; }
+.domain-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+  flex-wrap: wrap;
+  padding: 1rem 1.25rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+.domain-name { font-weight: 600; color: inherit; }
+a.domain-name { text-decoration: none; }
+a.domain-name:hover { text-decoration: underline; }
+.plan { margin: 0 0 1rem; padding-left: 1.25rem; }
+.plan li { margin: 0.35rem 0; }
+.plan .checkbox { padding-bottom: 0; }
+.address-form, .address-editor { display: grid; gap: 0.75rem; margin: 1rem 0; }
+.address-form label, .address-editor label { display: grid; gap: 0.25rem; color: var(--muted); font-size: 0.9rem; }
+fieldset.address-editor { border: 1px solid var(--border); border-radius: 8px; padding: 0.75rem 1rem; }
+.address-editor label.checkbox { display: flex; }
+fieldset.address-editor legend { padding: 0 0.25rem; }
+input, textarea {
+  font: inherit;
+  padding: 0.5rem 0.75rem;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+}
+textarea { min-height: 6rem; resize: vertical; }
+.address-list { list-style: none; padding: 0; margin: 0; display: grid; gap: 0.75rem; }
+.address-row {
+  padding: 1rem 1.25rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+.address-row header { display: flex; justify-content: space-between; gap: 1rem; align-items: baseline; }
+.address-actions { display: flex; gap: 0.5rem; margin-top: 0.75rem; }
+.hint { color: var(--muted); font-size: 0.85rem; margin: 0; }
+.domain-statuses { display: flex; gap: 1.5rem; color: var(--muted); font-size: 0.9rem; }
+.domain-statuses strong { color: var(--text); font-weight: 500; }

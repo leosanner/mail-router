@@ -12,6 +12,10 @@ export default defineConfig({
           NEON_AUTH_BASE_URL,
           ALLOWED_EMAILS: "owner@example.com, second@example.com",
           DATABASE_URL: TEST_DATABASE_URL,
+          CLOUDFLARE_API_TOKEN: "cf-test-token",
+          CLOUDFLARE_ACCOUNT_ID: "cf-test-account",
+          RESEND_API_KEY: "re_test",
+          RESEND_REGION: "us-east-1",
         },
       },
     }),
@@ -19,5 +23,7 @@ export default defineConfig({
   test: {
     globalSetup: ["./test/support/global-setup.ts"],
     setupFiles: ["./test/support/setup.ts"],
+    // One database for every file, so files must not insert the same Domain at once.
+    fileParallelism: false,
   },
 });

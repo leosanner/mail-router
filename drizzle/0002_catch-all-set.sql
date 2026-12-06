@@ -1,0 +1,1 @@
+ALTER TABLE "domains" ADD COLUMN "catch_all_set_by_mail_router" boolean DEFAULT false NOT NULL;

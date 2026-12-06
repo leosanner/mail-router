@@ -12,8 +12,8 @@ Throughout, `routing.example.com` stands for your Instance's domain and `owner@e
 | Cloudflare | The Worker, its custom domain, and the DNS zone of that domain | Now |
 | Neon | Postgres and Neon Auth (sign-in) | Now |
 | Google Cloud | The OAuth client for "Sign in with Google" | Now |
-| Resend | Sending mail | Spec 2 (Domains) |
-| Cloudflare zones for your mail Domains | Receiving mail through Email Routing | Spec 2 (Domains) |
+| Resend | Sending mail from your Domains | When you set up Sending |
+| Cloudflare zones for your mail Domains | Receiving mail through Email Routing | When you add a Domain |
 
 You also need Node.js 24 or later and `npm` locally, to apply database migrations.
 
@@ -86,6 +86,8 @@ In the Worker → **Settings** → **Variables and Secrets**, add:
 
 You can also set the secret from your machine with `npx wrangler secret put DATABASE_URL`.
 
+Domain setup needs more settings (`CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `RESEND_API_KEY`, optional `RESEND_REGION`). They are in the configuration reference below. Add them before you add a Domain.
+
 The committed `wrangler.jsonc` declares no variables and sets `keep_vars: true`, so deploys never overwrite or remove what you set here. If `NEON_AUTH_BASE_URL` is missing or `ALLOWED_EMAILS` is empty, the Instance refuses every request and logs `Instance misconfigured` instead of letting anyone in.
 
 ## 8. Add the custom domain
@@ -131,11 +133,21 @@ npm test
 | `DATABASE_URL` | Worker secret | Cloudflare (secret); `.dev.vars` locally (Neon `dev` branch) | Neon Postgres connection string. |
 | `VITE_NEON_AUTH_URL` | Build variable | Cloudflare (Workers Builds → Build variables); `.env` locally | Neon Auth URL the browser app signs in against. Same value as `NEON_AUTH_BASE_URL`. |
 | `DATABASE_URL` (tooling) | Shell / `.env` | Your machine only | Database `npm run db:migrate` applies migrations to. |
+| `CLOUDFLARE_API_TOKEN` | Worker secret | Cloudflare; `.dev.vars` locally | Token Mail Router uses to read zones and change DNS, Email Routing and destination addresses. |
+| `CLOUDFLARE_ACCOUNT_ID` | Worker variable | Cloudflare; `.dev.vars` locally | The account that owns your mail zones. It is on the account overview in the Cloudflare dashboard. |
+| `RESEND_API_KEY` | Worker secret | Cloudflare; `.dev.vars` locally | Resend key Mail Router uses to create Domains and check Sending. Create it with **full access**. |
+| `RESEND_REGION` | Worker variable | Cloudflare; `.dev.vars` locally | Optional. Region for a new Resend domain: `us-east-1` (the default), `eu-west-1`, `sa-east-1` or `ap-northeast-1`. A Domain that already exists in Resend keeps its own region. |
 
-Added by later specs:
+### Cloudflare token permissions
 
-| Name | Kind | Purpose | Prepare |
-| --- | --- | --- | --- |
-| `RESEND_API_KEY` | Worker secret | Sending mail and verifying Domains with Resend | A [Resend](https://resend.com) account |
-| `CLOUDFLARE_API_TOKEN` | Worker secret | Configuring DNS and Email Routing for your Domains | A token with DNS and Email Routing permissions on your mail zones |
-| `CLOUDFLARE_ACCOUNT_ID` | Worker variable | The account that owns the zones of your Domains | Each mail Domain's zone on Cloudflare |
+Create the token in the Cloudflare dashboard → **My Profile** → **API Tokens**, restricted to your account. It needs:
+
+- Zone Read
+- DNS Write
+- Zone Settings Write
+- Email Routing Rules Write
+- Email Routing Addresses Write
+
+### Do not switch a real Domain over yet
+
+Mail Router can turn on Email Routing and point a Domain's catch-all at this Worker, but until Spec 3 (Receiving) the Worker **rejects every inbound message**. Do not move a Domain that already receives mail until that ships. Adding a Domain and setting it up on a throwaway zone is safe.

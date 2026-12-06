@@ -8,6 +8,34 @@
       "when": 1796481248718,
       "tag": "0000_owner_preferences",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1796506918060,
+      "tag": "0001_domains",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796507495645,
+      "tag": "0002_catch-all-set",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1796508599357,
+      "tag": "0003_addresses",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796508944569,
+      "tag": "0004_forwarding-destinations",
+      "breakpoints": true
     }
   ]
 }

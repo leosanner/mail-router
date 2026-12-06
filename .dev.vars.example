@@ -8,3 +8,14 @@ ALLOWED_EMAILS=owner@example.com
 # Your Neon project's `dev` branch, for `npm run dev` only (never production, never tests:
 # tests use the Docker database from docker-compose.yml).
 DATABASE_URL=postgresql://user:pass@ep-xxx.sa-east-1.aws.neon.tech/neondb?sslmode=require
+# Cloudflare API token (secret in production: npx wrangler secret put CLOUDFLARE_API_TOKEN).
+# Permissions: Zone Read, DNS Write, Zone Settings Write, Email Routing Rules Write,
+# Email Routing Addresses Write.
+CLOUDFLARE_API_TOKEN=
+# Cloudflare account id, from the account overview in the dashboard.
+CLOUDFLARE_ACCOUNT_ID=
+# Resend API key with full access (secret in production: npx wrangler secret put RESEND_API_KEY).
+RESEND_API_KEY=
+# Optional. Region for a Resend domain Mail Router creates. Default us-east-1.
+# One of: us-east-1, eu-west-1, sa-east-1, ap-northeast-1.
+RESEND_REGION=

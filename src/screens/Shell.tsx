@@ -1,3 +1,4 @@
+import { NavLink, Outlet } from "react-router";
 import type { OwnerProfile } from "../../shared/api-types";
 import { useI18n } from "../i18n/I18nProvider";
 import { LanguageToggle } from "../i18n/LanguageToggle";
@@ -11,7 +12,10 @@ export function Shell({ owner }: { owner: OwnerProfile }) {
     <div className="shell">
       <header className="shell-header">
         <span className="brand">{t("app.name")}</span>
-        <nav aria-label={t("shell.nav")} className="shell-nav" />
+        <nav aria-label={t("shell.nav")} className="shell-nav">
+          <NavLink to="/domains">{t("domains.nav")}</NavLink>
+          <NavLink to="/destinations">{t("destinations.nav")}</NavLink>
+        </nav>
         <details className="account-menu">
           <summary aria-label={t("shell.accountMenu")}>{owner.email}</summary>
           <div className="account-menu-panel">
@@ -23,8 +27,7 @@ export function Shell({ owner }: { owner: OwnerProfile }) {
         </details>
       </header>
       <main className="shell-main">
-        <h1>{t("shell.home.title")}</h1>
-        <p>{t("shell.home.body")}</p>
+        <Outlet />
       </main>
     </div>
   );

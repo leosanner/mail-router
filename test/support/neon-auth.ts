@@ -1,5 +1,7 @@
 import { exportJWK, generateKeyPair, SignJWT, type CryptoKey, type JWK } from "jose";
 import { vi } from "vitest";
+import { handleCloudflare } from "./fake-cloudflare";
+import { handleResend } from "./fake-resend";
 import { TEST_NEON_PROXY_SQL_URL } from "./database";
 import { NEON_AUTH_BASE_URL } from "./neon-auth-config";
 
@@ -17,9 +19,10 @@ async function newKeyPair(): Promise<KeyPair> {
 const trusted = await newKeyPair();
 
 /**
- * Serves the trusted public key from the Instance's JWKS URL, the way Neon Auth would.
- * Only the local test database proxy is reachable besides; every other outbound
- * request fails, so tests never call real Neon Auth, Google or any other service.
+ * Serves the trusted public key from the Instance's JWKS URL, the way Neon Auth would,
+ * and routes Cloudflare (and later Resend) to the in-memory fakes. Only the local
+ * test database proxy is reachable besides; every other outbound request fails,
+ * so tests never call real Neon Auth, Google, Cloudflare or Resend.
  */
 export function stubNeonAuthJwks() {
   const realFetch = globalThis.fetch;
@@ -27,6 +30,14 @@ export function stubNeonAuthJwks() {
     const url = input instanceof Request ? input.url : String(input);
     if (url === JWKS_URL) return Response.json({ keys: [trusted.publicJwk] });
     if (url === TEST_NEON_PROXY_SQL_URL) return realFetch(input, init);
+    if (url.startsWith("https://api.cloudflare.com/")) {
+      const request = input instanceof Request ? input : new Request(url, init);
+      return handleCloudflare(request);
+    }
+    if (url.startsWith("https://api.resend.com/")) {
+      const request = input instanceof Request ? input : new Request(url, init);
+      return handleResend(request);
+    }
     throw new Error(`Unexpected outbound request in test: ${url}`);
   });
 }

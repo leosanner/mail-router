@@ -10,4 +10,17 @@ export type Bindings = {
   ALLOWED_EMAILS?: string;
   /** Neon Postgres connection string (secret). */
   DATABASE_URL?: string;
+  /** Cloudflare API token (secret): zones, DNS and Email Routing for this account. */
+  CLOUDFLARE_API_TOKEN?: string;
+  /** Cloudflare account id the token's zones belong to. */
+  CLOUDFLARE_ACCOUNT_ID?: string;
+  /** Resend API key (secret), full access, used when a Domain sets up Sending. */
+  RESEND_API_KEY?: string;
+  /** Resend region for Domains this Instance creates. Defaults to us-east-1. */
+  RESEND_REGION?: string;
+  /**
+   * Script name of this Worker, used as the Email Routing catch-all action.
+   * Defaults to the name in wrangler.jsonc (`mail-router`) when unset.
+   */
+  EMAIL_WORKER_NAME?: string;
 };

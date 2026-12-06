@@ -11,8 +11,8 @@
   "observability": { "enabled": true },
   // Nothing Instance-specific lives here (ADR-0005). Each Instance sets its
   // configuration in Cloudflare, and keep_vars stops deploys from erasing it:
-  //   vars:    NEON_AUTH_BASE_URL, ALLOWED_EMAILS
-  //   secrets: DATABASE_URL (wrangler secret put DATABASE_URL)
+  //   vars:    NEON_AUTH_BASE_URL, ALLOWED_EMAILS, CLOUDFLARE_ACCOUNT_ID, RESEND_REGION
+  //   secrets: DATABASE_URL, CLOUDFLARE_API_TOKEN, RESEND_API_KEY (wrangler secret put …)
   // Locally, all of them go in .dev.vars (see .dev.vars.example).
   "keep_vars": true
 }
