@@ -185,3 +185,4 @@ textarea { min-height: 6rem; resize: vertical; }
 .message-notices { display: grid; gap: 0.5rem; margin-bottom: 1rem; }
 .message-notices .notice { margin: 0; }
 .notice.warning { border-color: var(--danger); color: var(--text); }
+.message-auth { display: flex; flex-wrap: wrap; gap: 0.25rem 1rem; }

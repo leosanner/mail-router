@@ -159,6 +159,11 @@ export const en = {
   "inbox.unmatched.empty": "No Unmatched messages.",
   "inbox.unmatched.nav": "Unmatched",
 
+  "message.auth.title": "Authentication",
+  "message.auth.unavailable": "unavailable",
+  "message.auth.dmarcWarning": "DMARC did not pass for this Message. The sender may not be who they claim to be: be careful with links, attachments and requests.",
+  "message.auth.unavailableWarning": "Authentication results are unavailable for this Message, so the sender could not be confirmed. Be careful with links, attachments and requests.",
+
   "language.label": "Language",
   "language.en": "English",
   "language.pt-BR": "Português (Brasil)",

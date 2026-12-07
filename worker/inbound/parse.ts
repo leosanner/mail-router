@@ -1,5 +1,6 @@
 import PostalMime, { type Address, type Email } from "postal-mime";
 import type { MailboxJson } from "../db/schema";
+import { authenticationResults } from "./authentication-results";
 
 /** A file that came with the email, decoded. */
 export type ParsedAttachment = {
@@ -97,7 +98,7 @@ export async function parseEmail(raw: Uint8Array): Promise<ParsedEmail> {
     text,
     html,
     snippet: snippetOf(text),
-    authentication: { spf: null, dkim: null, dmarc: null },
+    authentication: authenticationResults(email.headers),
     attachments: email.attachments.map((attachment) => {
       const contentId = attachment.contentId?.replace(/^<|>$/g, "").trim() || null;
       return {

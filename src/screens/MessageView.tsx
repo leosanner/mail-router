@@ -58,7 +58,20 @@ export function MessageView() {
             <dd>{formatDateTime(message.sentAt ?? message.receivedAt, language)}</dd>
             <dt>{t("message.receivedAt")}</dt>
             <dd>{message.recipient}</dd>
+            <dt>{t("message.auth.title")}</dt>
+            <dd className="message-auth">
+              {(["spf", "dkim", "dmarc"] as const).map((method) => (
+                <span key={method}>
+                  {method.toUpperCase()}: {message.authentication[method] ?? t("message.auth.unavailable")}
+                </span>
+              ))}
+            </dd>
           </dl>
+          {message.authentication.dmarc !== "pass" ? (
+            <p className="notice warning" role="alert">
+              {t(message.authentication.dmarc === null ? "message.auth.unavailableWarning" : "message.auth.dmarcWarning")}
+            </p>
+          ) : null}
           <ForwardNotices message={message} />
           {message.text ? <pre className="message-text">{message.text}</pre> : <p>{t("message.emptyBody")}</p>}
         </article>

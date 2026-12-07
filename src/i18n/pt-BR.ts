@@ -161,6 +161,11 @@ export const ptBR: Record<MessageKey, string> = {
   "inbox.unmatched.empty": "Nenhuma Mensagem sem Endereço.",
   "inbox.unmatched.nav": "Sem Endereço",
 
+  "message.auth.title": "Autenticação",
+  "message.auth.unavailable": "indisponível",
+  "message.auth.dmarcWarning": "O DMARC não passou para esta Mensagem. O remetente pode não ser quem diz ser: cuidado com links, anexos e pedidos.",
+  "message.auth.unavailableWarning": "Os resultados de autenticação desta Mensagem estão indisponíveis, então o remetente não pôde ser confirmado. Cuidado com links, anexos e pedidos.",
+
   "language.label": "Idioma",
   "language.en": "English",
   "language.pt-BR": "Português (Brasil)",
