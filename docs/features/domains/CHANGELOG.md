@@ -1,5 +1,14 @@
 # Changelog: Domains
 
+## 2026-12-07: Receiving
+
+- Spec: #17 (milestone "Receiving")
+- Tickets: #21, #26
+- "Reject Unmatched messages" now takes effect: such mail is refused permanently instead of kept as an Unmatched message.
+- Removing an Address keeps its Messages; the confirmation says so.
+- Removing a Domain also deletes its Messages and their R2 files; the removal preview gains `messageCount` and the confirmation shows it.
+- The `email()` handler no longer rejects all inbound mail; see [Receiving](../receiving/README.md).
+
 ## 2026-12-05: Domains
 
 - Spec: #7 (milestone "Domains")

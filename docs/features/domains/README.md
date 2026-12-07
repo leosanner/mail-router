@@ -2,16 +2,16 @@
 feature: domains
 status: active
 created: 2026-12-05
-updated: 2026-12-05
-spec: "#7"
-milestone: "Domains"
+updated: 2026-12-07
+spec: "#17"
+milestone: "Receiving"
 ---
 
 # Domains
 
 Lets the Owner bring their own **Domains** into Mail Router without touching Cloudflare or Resend by hand. The Owner picks a Cloudflare zone, and **Domain setup** configures Cloudflare Email Routing for **Receiving** and, optionally, Resend for **Sending**. It shows a plan first and asks before changing anything that already exists. On each Domain the Owner manages **Addresses** (with a display name and a Markdown **Signature**) and the "reject **Unmatched messages**" setting. One shared list of **Forwarding destinations** serves every Address. Removing a Domain undoes only what Mail Router created.
 
-Inbound mail is not stored yet: until Spec 3 ships, the Worker rejects every inbound Message with "This address is not accepting mail yet." Sending mail and rendering Signatures come in Spec 4.
+What happens to inbound mail once a Domain is set up is described in [Receiving](../receiving/README.md). Sending mail and rendering Signatures come in Spec 4.
 
 ## How it works
 
@@ -95,8 +95,9 @@ While Sending is not Active, the Domain page lists each Resend record with its s
 - If Resend refuses (for example the plan's domain limit), Receiving setup still completes and the Domain stays receive-only with the reason stored. "Retry Sending" tries again.
 - Addresses: the local part is lower-cased, must be a valid dot-atom of up to 64 characters, is unique per Domain and never changes. The display name and Signature can be edited. Addresses can be created on receive-only Domains.
 - Forwarding destinations: adding one creates (or reuses) a Cloudflare destination address on the account. Only Verified destinations can be picked for an Address. Removing one from Mail Router takes it off every Address but leaves it in Cloudflare.
-- "Reject Unmatched messages" is off by default. It is only stored for now; Spec 3 acts on it.
-- Removal asks the Owner to type the domain name. It turns Email Routing off only if Mail Router turned it on (otherwise only Mail Router's catch-all is disabled). It deletes the Resend domain and the DMARC record only if Mail Router created them. It deletes the Domain and its Addresses. A catch-all Mail Router replaced cannot be put back.
+- "Reject Unmatched messages" is off by default. When on, mail to a local part that is not an Address is refused permanently instead of kept ([Receiving](../receiving/README.md)).
+- Removing an Address keeps the Messages it received; the confirmation says so.
+- Removal asks the Owner to type the domain name. It turns Email Routing off only if Mail Router turned it on (otherwise only Mail Router's catch-all is disabled). It deletes the Resend domain and the DMARC record only if Mail Router created them. It deletes the Domain, its Addresses, and its Messages (Unmatched messages included) with every file of theirs in R2; the preview says how many Messages. A catch-all Mail Router replaced cannot be put back.
 - Every endpoint sits behind the [access gate](../access/README.md). Missing provider settings answer `instance_misconfigured` and name the setting, which the UI explains in English and pt-BR.
 
 ## More

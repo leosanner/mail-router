@@ -1,5 +1,11 @@
 # Changelog: App shell
 
+## 2026-12-07: Receiving
+
+- Spec: #17 (milestone "Receiving")
+- Tickets: #18, #24
+- The placeholder home is gone: the index route is the inbox, and the header navigation starts with Inbox.
+
 ## 2026-12-05: Foundation
 
 - Spec: #1 (milestone "Foundation")

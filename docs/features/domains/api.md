@@ -80,7 +80,8 @@ A removal preview, for a Domain where Email Routing was already on and the Resen
     { "kind": "dmarc", "action": "delete" }
   ],
   "catchAllReplaced": true,
-  "addresses": [{ "localPart": "contact" }]
+  "addresses": [{ "localPart": "contact" }],
+  "messageCount": 42
 }
 ```
 
