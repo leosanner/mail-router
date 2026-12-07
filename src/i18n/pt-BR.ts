@@ -152,6 +152,10 @@ export const ptBR: Record<MessageKey, string> = {
   "message.error": "Não foi possível carregar esta Mensagem.",
   "message.emptyBody": "Esta Mensagem não tem texto.",
 
+  "message.forward.failed": "Não encaminhada para {destination}: {reason}",
+  "message.forward.skipped": "Não encaminhada para {destination}: o destino não está verificado na Cloudflare. ({reason})",
+  "message.forward.forwarded": "Encaminhada para {destinations}.",
+
   "language.label": "Idioma",
   "language.en": "English",
   "language.pt-BR": "Português (Brasil)",

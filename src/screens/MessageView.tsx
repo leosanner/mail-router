@@ -4,7 +4,7 @@ import type { MessageDetail } from "../../shared/api-types";
 import { useI18n } from "../i18n/I18nProvider";
 import type { MessageKey } from "../i18n/catalogues";
 import { api, ApiError } from "../lib/api";
-import { formatDateTime, formatMailbox, formatMailboxes } from "../lib/format";
+import { fill, formatDateTime, formatMailbox, formatMailboxes } from "../lib/format";
 
 /** One Message: its headers and body. */
 export function MessageView() {
@@ -59,9 +59,37 @@ export function MessageView() {
             <dt>{t("message.receivedAt")}</dt>
             <dd>{message.recipient}</dd>
           </dl>
+          <ForwardNotices message={message} />
           {message.text ? <pre className="message-text">{message.text}</pre> : <p>{t("message.emptyBody")}</p>}
         </article>
       ) : null}
     </>
+  );
+}
+
+/** Says which Forwarding destinations did not get a copy, and why. */
+function ForwardNotices({ message }: { message: MessageDetail }) {
+  const { t } = useI18n();
+  const missed = message.forwards.filter((forward) => forward.outcome !== "forwarded");
+  const forwarded = message.forwards.filter((forward) => forward.outcome === "forwarded");
+  if (message.forwards.length === 0) return null;
+  return (
+    <div className="message-notices">
+      {missed.map((forward) => (
+        <p key={forward.destination} className="notice warning" role="status">
+          {fill(t(forward.outcome === "skipped_unverified" ? "message.forward.skipped" : "message.forward.failed"), {
+            destination: forward.destination,
+            reason: forward.reason ?? "",
+          })}
+        </p>
+      ))}
+      {forwarded.length > 0 ? (
+        <p className="hint">
+          {fill(t("message.forward.forwarded"), {
+            destinations: forwarded.map((forward) => forward.destination).join(", "),
+          })}
+        </p>
+      ) : null}
+    </div>
   );
 }

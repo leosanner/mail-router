@@ -3,6 +3,7 @@ import { vi } from "vitest";
 import { handleCloudflare } from "./fake-cloudflare";
 import { handleResend } from "./fake-resend";
 import { TEST_NEON_PROXY_SQL_URL } from "./database";
+import { injectedFailure } from "./fake-database";
 import { NEON_AUTH_BASE_URL } from "./neon-auth-config";
 
 export const JWKS_URL = `${NEON_AUTH_BASE_URL}/.well-known/jwks.json`;
@@ -29,7 +30,10 @@ export function stubNeonAuthJwks() {
   vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
     const url = input instanceof Request ? input.url : String(input);
     if (url === JWKS_URL) return Response.json({ keys: [trusted.publicJwk] });
-    if (url === TEST_NEON_PROXY_SQL_URL) return realFetch(input, init);
+    if (url === TEST_NEON_PROXY_SQL_URL) {
+      const body = typeof init?.body === "string" ? init.body : "";
+      return injectedFailure(body) ?? realFetch(input, init);
+    }
     if (url.startsWith("https://api.cloudflare.com/")) {
       const request = input instanceof Request ? input : new Request(url, init);
       return handleCloudflare(request);

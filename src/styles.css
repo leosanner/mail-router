@@ -182,3 +182,6 @@ textarea { min-height: 6rem; resize: vertical; }
 .message-headers dt { color: var(--muted); }
 .message-headers dd { margin: 0; overflow-wrap: anywhere; }
 .message-text { white-space: pre-wrap; overflow-wrap: anywhere; font-family: inherit; margin: 0; padding: 1rem 1.25rem; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; }
+.message-notices { display: grid; gap: 0.5rem; margin-bottom: 1rem; }
+.message-notices .notice { margin: 0; }
+.notice.warning { border-color: var(--danger); color: var(--text); }

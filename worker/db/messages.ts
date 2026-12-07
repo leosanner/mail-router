@@ -129,3 +129,14 @@ export async function listAttachments(db: Db, messageId: string): Promise<Attach
 export async function listForwards(db: Db, messageId: string): Promise<ForwardRow[]> {
   return db.select().from(messageForwards).where(eq(messageForwards.messageId, messageId)).orderBy(messageForwards.createdAt);
 }
+
+export async function recordForwards(
+  db: Db,
+  messageId: string,
+  outcomes: { destination: string; outcome: ForwardRow["outcome"]; reason: string | null }[],
+): Promise<void> {
+  if (outcomes.length === 0) return;
+  await db
+    .insert(messageForwards)
+    .values(outcomes.map((outcome) => ({ id: crypto.randomUUID(), messageId, ...outcome })));
+}

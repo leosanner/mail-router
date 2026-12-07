@@ -150,6 +150,10 @@ export const en = {
   "message.error": "Could not load this Message.",
   "message.emptyBody": "This Message has no text.",
 
+  "message.forward.failed": "Not forwarded to {destination}: {reason}",
+  "message.forward.skipped": "Not forwarded to {destination}: the destination is not verified in Cloudflare. ({reason})",
+  "message.forward.forwarded": "Forwarded to {destinations}.",
+
   "language.label": "Language",
   "language.en": "English",
   "language.pt-BR": "Português (Brasil)",
