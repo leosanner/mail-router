@@ -1,7 +1,8 @@
 import { Hono } from "hono";
-import type { MessageDetail, MessageListResponse, MessageSummary } from "../../shared/api-types";
+import type { MessageDetail, MessageHtml, MessageListResponse, MessageSummary } from "../../shared/api-types";
 import {
   decodeCursor,
+  findAttachment,
   findMessage,
   listAttachments,
   listForwards,
@@ -9,6 +10,7 @@ import {
   type MessageFilters,
   type MessageRow,
 } from "../db/messages";
+import { sanitizeHtml } from "../messages/sanitize-html";
 import { database, type AppEnv } from "./context";
 
 const PAGE_SIZE = 50;
@@ -109,3 +111,55 @@ messagesApi.get("/messages/:id", database, async (c) => {
   };
   return c.json(body);
 });
+
+/** Where the HTML frame loads a Message's inline (`cid:`) part from. */
+export function inlinePartPath(messageId: string, attachmentId: string): string {
+  return `/api/messages/${messageId}/attachments/${attachmentId}/inline`;
+}
+
+messagesApi.get("/messages/:id/html", database, async (c) => {
+  const db = c.get("db");
+  const row = await findMessage(db, c.req.param("id"));
+  if (!row?.htmlKey) return c.json({ error: "not_found" }, 404);
+  const [object, attachments] = await Promise.all([c.env.MAIL_BUCKET.get(row.htmlKey), listAttachments(db, row.id)]);
+  if (!object) return c.json({ error: "not_found" }, 404);
+  const byContentId = new Map(
+    attachments.filter((attachment) => attachment.contentId).map((attachment) => [attachment.contentId!.toLowerCase(), attachment.id]),
+  );
+  const body: MessageHtml = {
+    html: await sanitizeHtml(await object.text(), {
+      loadRemote: c.req.query("images") === "1",
+      resolveCid: (contentId) => {
+        const attachmentId = byContentId.get(contentId.toLowerCase());
+        return attachmentId ? inlinePartPath(row.id, attachmentId) : null;
+      },
+    }),
+  };
+  return c.json(body);
+});
+
+/** `filename="..."` for plain names, plus RFC 5987 `filename*` so any name survives. */
+function dispositionFilename(filename: string): string {
+  const ascii = filename.replace(/[^\x20-\x7e]|["\\]/g, "_");
+  return `filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(filename)}`;
+}
+
+async function serveAttachment(c: import("hono").Context<AppEnv>, disposition: "attachment" | "inline") {
+  const attachment = await findAttachment(c.get("db"), c.req.param("id") ?? "", c.req.param("attachmentId") ?? "");
+  if (!attachment) return c.json({ error: "not_found" }, 404);
+  const object = await c.env.MAIL_BUCKET.get(attachment.r2Key);
+  if (!object) return c.json({ error: "not_found" }, 404);
+  return new Response(object.body, {
+    headers: {
+      "content-type": attachment.contentType,
+      "content-length": String(object.size),
+      "content-disposition": `${disposition}; ${dispositionFilename(attachment.filename)}`,
+      "x-content-type-options": "nosniff",
+      "content-security-policy": "default-src 'none'; sandbox",
+      "cache-control": "private, no-store",
+    },
+  });
+}
+
+messagesApi.get("/messages/:id/attachments/:attachmentId", database, (c) => serveAttachment(c, "attachment"));
+messagesApi.get("/messages/:id/attachments/:attachmentId/inline", database, (c) => serveAttachment(c, "inline"));

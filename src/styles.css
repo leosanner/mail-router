@@ -186,3 +186,10 @@ textarea { min-height: 6rem; resize: vertical; }
 .message-notices .notice { margin: 0; }
 .notice.warning { border-color: var(--danger); color: var(--text); }
 .message-auth { display: flex; flex-wrap: wrap; gap: 0.25rem 1rem; }
+.message-html iframe { width: 100%; height: 70vh; min-height: 20rem; resize: vertical; border: 1px solid var(--border); border-radius: 8px; background: #fff; }
+.message-images { display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap; margin-bottom: 0.75rem; }
+.message-attachments { margin-top: 1.5rem; }
+.message-attachments ul { list-style: none; padding: 0; margin: 0; display: grid; gap: 0.5rem; }
+.message-attachments li { display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; padding: 0.5rem 1rem; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; }
+.attachment-name { font-weight: 500; overflow-wrap: anywhere; }
+.message-attachments li button { margin-left: auto; }

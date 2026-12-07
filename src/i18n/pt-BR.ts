@@ -166,6 +166,15 @@ export const ptBR: Record<MessageKey, string> = {
   "message.auth.dmarcWarning": "O DMARC não passou para esta Mensagem. O remetente pode não ser quem diz ser: cuidado com links, anexos e pedidos.",
   "message.auth.unavailableWarning": "Os resultados de autenticação desta Mensagem estão indisponíveis, então o remetente não pôde ser confirmado. Cuidado com links, anexos e pedidos.",
 
+  "message.images.blocked": "As imagens remotas estão bloqueadas, então o remetente não sabe que você abriu esta Mensagem.",
+  "message.images.load": "Carregar imagens",
+  "message.html.title": "Corpo da Mensagem",
+  "message.html.error": "Não foi possível carregar a versão formatada desta Mensagem.",
+  "message.attachments.title": "Anexos",
+  "message.attachments.download": "Baixar",
+  "message.attachments.error": "Não foi possível baixar esse anexo.",
+  "inbox.hasAttachments": "Tem anexos",
+
   "language.label": "Idioma",
   "language.en": "English",
   "language.pt-BR": "Português (Brasil)",

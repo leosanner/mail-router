@@ -164,6 +164,15 @@ export const en = {
   "message.auth.dmarcWarning": "DMARC did not pass for this Message. The sender may not be who they claim to be: be careful with links, attachments and requests.",
   "message.auth.unavailableWarning": "Authentication results are unavailable for this Message, so the sender could not be confirmed. Be careful with links, attachments and requests.",
 
+  "message.images.blocked": "Remote images are blocked, so the sender cannot tell you opened this Message.",
+  "message.images.load": "Load images",
+  "message.html.title": "Message body",
+  "message.html.error": "Could not load the formatted version of this Message.",
+  "message.attachments.title": "Attachments",
+  "message.attachments.download": "Download",
+  "message.attachments.error": "Could not download that Attachment.",
+  "inbox.hasAttachments": "Has Attachments",
+
   "language.label": "Language",
   "language.en": "English",
   "language.pt-BR": "Português (Brasil)",

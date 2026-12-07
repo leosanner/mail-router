@@ -140,3 +140,11 @@ export async function recordForwards(
     .insert(messageForwards)
     .values(outcomes.map((outcome) => ({ id: crypto.randomUUID(), messageId, ...outcome })));
 }
+
+export async function findAttachment(db: Db, messageId: string, attachmentId: string): Promise<AttachmentRow | null> {
+  const [row] = await db
+    .select()
+    .from(messageAttachments)
+    .where(and(eq(messageAttachments.messageId, messageId), eq(messageAttachments.id, attachmentId)));
+  return row ?? null;
+}

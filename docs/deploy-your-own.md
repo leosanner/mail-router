@@ -166,3 +166,9 @@ Create the token in the Cloudflare dashboard → **My Profile** → **API Tokens
 Once a Domain's setup has run, its catch-all sends every inbound email to this Worker. Mail for an Address is stored and copied to the Address's Forwarding destinations; mail for any other local part is kept as an Unmatched message, unless the Domain is set to reject them. Mail for a zone that is not a Domain is refused.
 
 The Worker stores mail in the `mail-router-mail` R2 bucket (step 6). Removing a Domain deletes its Messages and their files from the bucket too.
+
+### Large mail needs Workers Paid
+
+Every inbound email is parsed in full (headers, bodies and every Attachment) before it is stored. Measured with the parser Mail Router uses, that costs about **6 ms of CPU per MiB** of email (about 10 ms for 1.4 MiB, 40 ms for 7 MiB, 135 ms for 23 MiB, the largest size Cloudflare accepts being 25 MiB), before storing and forwarding.
+
+The **Workers Free** plan allows **10 ms of CPU** per invocation. On Free, plain-text mail and small HTML mail fit, but an email with Attachments of more than about 1 MiB will exceed the limit: the invocation is cut off, the sending server gets a temporary failure and retries, and the mail eventually bounces without reaching Mail Router or your Forwarding destinations. If you receive Attachments, or a lot of mail, use **Workers Paid**, whose CPU limit (30 s by default) covers the largest emails.

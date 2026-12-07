@@ -76,7 +76,14 @@ export function InboxPage() {
                 <span className="message-snippet">{message.snippet}</span>
                 <span className="message-meta">
                   <span className="message-recipient">{message.recipient}</span>
-                  <time dateTime={message.receivedAt}>{formatListDate(message.receivedAt, language)}</time>
+                  <time dateTime={message.receivedAt}>
+                    {message.hasAttachments ? (
+                      <span className="attachment-flag" title={t("inbox.hasAttachments")} aria-label={t("inbox.hasAttachments")}>
+                        📎{" "}
+                      </span>
+                    ) : null}
+                    {formatListDate(message.receivedAt, language)}
+                  </time>
                 </span>
               </Link>
             </li>
