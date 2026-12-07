@@ -1,11 +1,12 @@
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router";
-import type { MessageDetail } from "../../shared/api-types";
+import type { MessageDetail, UpdateMessagesRequest } from "../../shared/api-types";
 import { useI18n } from "../i18n/I18nProvider";
 import type { MessageKey } from "../i18n/catalogues";
 import { api, apiBlob, ApiError } from "../lib/api";
 import { fill, formatDateTime, formatMailbox, formatMailboxes, formatSize } from "../lib/format";
 import { HtmlBody } from "./HtmlBody";
+import { useMailboxes } from "./MailLayout";
 
 /** One Message: its headers and body. */
 export function MessageView() {
@@ -13,16 +14,34 @@ export function MessageView() {
   const { t, language } = useI18n();
   const [message, setMessage] = useState<MessageDetail | null>(null);
   const [error, setError] = useState<MessageKey | null>(null);
+  const [updateError, setUpdateError] = useState(false);
+  const { refresh } = useMailboxes();
 
   useEffect(() => {
     setMessage(null);
     setError(null);
     api<MessageDetail>(`/messages/${messageId}`)
-      .then(setMessage)
+      .then((detail) => {
+        setMessage(detail);
+        refresh();
+      })
       .catch((caught: unknown) =>
         setError(caught instanceof ApiError && caught.code === "not_found" ? "message.notFound" : "message.error"),
       );
-  }, [messageId]);
+  }, [messageId, refresh]);
+
+  async function change(state: Omit<UpdateMessagesRequest, "ids">) {
+    if (!message) return;
+    setUpdateError(false);
+    try {
+      const body: UpdateMessagesRequest = { ids: [message.id], ...state };
+      await api("/messages", { method: "PATCH", body: JSON.stringify(body) });
+      setMessage({ ...message, ...state });
+      refresh();
+    } catch {
+      setUpdateError(true);
+    }
+  }
 
   return (
     <>
@@ -34,6 +53,16 @@ export function MessageView() {
       {message ? (
         <article className="message">
           <h1>{message.subject || t("inbox.noSubject")}</h1>
+          <div className="message-actions">
+            <button type="button" onClick={() => void change({ read: !message.read })}>
+              {message.read ? t("message.markUnread") : t("message.markRead")}
+            </button>
+            <button type="button" onClick={() => void change({ archived: !message.archived })}>
+              {message.archived ? t("message.unarchive") : t("message.archive")}
+            </button>
+            {message.archived ? <span className="hint">{t("message.archived")}</span> : null}
+          </div>
+          {updateError ? <p className="error">{t("message.updateError")}</p> : null}
           <dl className="message-headers">
             <dt>{t("message.from")}</dt>
             <dd>{message.from.address ? formatMailbox(message.from) : t("inbox.unknownSender")}</dd>

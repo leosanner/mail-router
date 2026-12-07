@@ -68,3 +68,8 @@ export async function findAddressByLocalPart(db: Db, domainId: string, localPart
     .where(and(eq(addresses.domainId, domainId), eq(addresses.localPart, localPart)));
   return row ?? null;
 }
+
+/** Every Address of every Domain, by local part. */
+export async function listAllAddresses(db: Db): Promise<AddressRow[]> {
+  return db.select().from(addresses).orderBy(asc(addresses.localPart));
+}

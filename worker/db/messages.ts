@@ -1,4 +1,4 @@
-import { and, desc, eq, sql, type InferSelectModel, type SQL } from "drizzle-orm";
+import { and, count, desc, eq, inArray, isNotNull, sql, type InferSelectModel, type SQL } from "drizzle-orm";
 import type { Db } from "./client";
 import { messageAttachments, messageForwards, messages } from "./schema";
 
@@ -147,4 +147,40 @@ export async function findAttachment(db: Db, messageId: string, attachmentId: st
     .from(messageAttachments)
     .where(and(eq(messageAttachments.messageId, messageId), eq(messageAttachments.id, attachmentId)));
   return row ?? null;
+}
+
+/** Marks one Message read, as opening it does. */
+export async function markRead(db: Db, id: string): Promise<void> {
+  await db.update(messages).set({ read: true }).where(and(eq(messages.id, id), eq(messages.read, false)));
+}
+
+/** Sets read and/or Archived on the given Messages; each flag is independent. Returns how many exist. */
+export async function updateMessages(
+  db: Db,
+  ids: string[],
+  state: { read?: boolean; archived?: boolean },
+): Promise<number> {
+  const rows = await db.update(messages).set(state).where(inArray(messages.id, ids)).returning({ id: messages.id });
+  return rows.length;
+}
+
+/** Unread, non-Archived Messages per Address, and Unmatched messages per Domain. */
+export async function unreadCounts(db: Db) {
+  const unread = and(eq(messages.read, false), eq(messages.archived, false));
+  const [byAddress, unmatchedByDomain] = await Promise.all([
+    db
+      .select({ addressId: messages.addressId, unread: count() })
+      .from(messages)
+      .where(and(unread, eq(messages.unmatched, false), isNotNull(messages.addressId)))
+      .groupBy(messages.addressId),
+    db
+      .select({ domainId: messages.domainId, unread: count() })
+      .from(messages)
+      .where(and(unread, eq(messages.unmatched, true)))
+      .groupBy(messages.domainId),
+  ]);
+  return {
+    byAddress: new Map(byAddress.map((row) => [row.addressId!, row.unread])),
+    unmatchedByDomain: new Map(unmatchedByDomain.map((row) => [row.domainId, row.unread])),
+  };
 }

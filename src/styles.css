@@ -193,3 +193,16 @@ textarea { min-height: 6rem; resize: vertical; }
 .message-attachments li { display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; padding: 0.5rem 1rem; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; }
 .attachment-name { font-weight: 500; overflow-wrap: anywhere; }
 .message-attachments li button { margin-left: auto; }
+.mail-layout { display: grid; grid-template-columns: 14rem minmax(0, 1fr); gap: 2rem; align-items: start; }
+@media (max-width: 48rem) { .mail-layout { grid-template-columns: 1fr; } }
+.mailbox-nav { display: grid; gap: 1rem; font-size: 0.9rem; position: sticky; top: 1rem; }
+.mailbox-nav ul { list-style: none; margin: 0.25rem 0 0; padding: 0 0 0 0.75rem; display: grid; gap: 0.15rem; }
+.mailbox-nav a { display: flex; justify-content: space-between; gap: 0.5rem; color: var(--muted); text-decoration: none; padding: 0.15rem 0.5rem; border-radius: 6px; overflow-wrap: anywhere; }
+.mailbox-nav section > a { color: var(--text); font-weight: 600; }
+.mailbox-nav a.active { background: var(--surface); color: var(--text); box-shadow: inset 0 0 0 1px var(--border); }
+.unread-count { font-weight: 600; color: var(--accent); font-variant-numeric: tabular-nums; }
+.bulk-bar { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; margin-bottom: 0.5rem; min-height: 2.5rem; }
+.bulk-bar .checkbox { padding: 0; margin-right: 0.5rem; }
+.message-actions { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; margin: 0.5rem 0 0; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.shell-main:has(.mail-layout) { max-width: 76rem; }

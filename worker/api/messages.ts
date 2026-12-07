@@ -1,5 +1,7 @@
 import { Hono } from "hono";
-import type { MessageDetail, MessageHtml, MessageListResponse, MessageSummary } from "../../shared/api-types";
+import type { Mailboxes, MessageDetail, MessageHtml, MessageListResponse, MessageSummary } from "../../shared/api-types";
+import { listAllAddresses } from "../db/addresses";
+import { listDomains } from "../db/domains";
 import {
   decodeCursor,
   findAttachment,
@@ -7,6 +9,9 @@ import {
   listAttachments,
   listForwards,
   listMessages,
+  markRead,
+  unreadCounts,
+  updateMessages,
   type MessageFilters,
   type MessageRow,
 } from "../db/messages";
@@ -84,9 +89,13 @@ messagesApi.get("/messages/:id", database, async (c) => {
   const db = c.get("db");
   const row = await findMessage(db, c.req.param("id"));
   if (!row) return c.json({ error: "not_found" }, 404);
-  const [attachments, forwards] = await Promise.all([listAttachments(db, row.id), listForwards(db, row.id)]);
+  const [attachments, forwards] = await Promise.all([
+    listAttachments(db, row.id),
+    listForwards(db, row.id),
+    row.read ? null : markRead(db, row.id),
+  ]);
   const body: MessageDetail = {
-    ...presentSummary(row),
+    ...presentSummary({ ...row, read: true }),
     to: row.to,
     cc: row.cc,
     replyTo: row.replyTo,
@@ -107,6 +116,47 @@ messagesApi.get("/messages/:id", database, async (c) => {
       destination: forward.destination,
       outcome: forward.outcome,
       reason: forward.reason,
+    })),
+  };
+  return c.json(body);
+});
+
+const MAX_BULK = 500;
+
+messagesApi.patch("/messages", database, async (c) => {
+  const body: unknown = await c.req.json().catch(() => null);
+  if (typeof body !== "object" || body === null) return c.json({ error: "invalid_request" }, 400);
+  const { ids, read, archived } = body as { ids?: unknown; read?: unknown; archived?: unknown };
+  const validIds =
+    Array.isArray(ids) && ids.length > 0 && ids.length <= MAX_BULK && ids.every((id) => typeof id === "string");
+  const validState =
+    (read !== undefined || archived !== undefined) &&
+    (read === undefined || typeof read === "boolean") &&
+    (archived === undefined || typeof archived === "boolean");
+  if (!validIds || !validState) return c.json({ error: "invalid_request" }, 400);
+  const updated = await updateMessages(c.get("db"), [...new Set(ids as string[])], {
+    ...(read === undefined ? {} : { read: read as boolean }),
+    ...(archived === undefined ? {} : { archived: archived as boolean }),
+  });
+  return c.json({ updated });
+});
+
+messagesApi.get("/mailboxes", database, async (c) => {
+  const db = c.get("db");
+  const [domains, addresses, counts] = await Promise.all([listDomains(db), listAllAddresses(db), unreadCounts(db)]);
+  const body: Mailboxes = {
+    domains: domains.map((domain) => ({
+      id: domain.id,
+      name: domain.name,
+      unmatchedUnread: counts.unmatchedByDomain.get(domain.id) ?? 0,
+      addresses: addresses
+        .filter((address) => address.domainId === domain.id)
+        .map((address) => ({
+          id: address.id,
+          localPart: address.localPart,
+          displayName: address.displayName,
+          unread: counts.byAddress.get(address.id) ?? 0,
+        })),
     })),
   };
   return c.json(body);
