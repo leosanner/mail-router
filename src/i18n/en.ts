@@ -173,7 +173,7 @@ export const en = {
   "message.attachments.error": "Could not download that Attachment.",
   "inbox.hasAttachments": "Has Attachments",
 
-  "inbox.navLabel": "Mailboxes",
+  "inbox.navLabel": "Domains and Addresses",
   "inbox.all": "All mail",
   "inbox.selectAll": "Select all",
   "inbox.select": "Select this Message",

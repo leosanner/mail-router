@@ -83,6 +83,30 @@ describe("HTML bodies and Attachments", () => {
     }
   });
 
+  it("blocks remote content hidden in raw-text elements, CSS escapes and image-set", async () => {
+    const raw = [
+      "From: Alice <alice@example.org>",
+      "To: contact@example.com",
+      "Subject: Sneaky",
+      "MIME-Version: 1.0",
+      "Content-Type: text/html; charset=utf-8",
+      "",
+      '<noscript><meta http-equiv="refresh" content="0;url=https://tracker.example.net/a"><img src="https://tracker.example.net/b"></noscript>',
+      '<noframes><img src="https://tracker.example.net/c"></noframes><xmp><img src="https://tracker.example.net/d"></xmp><noembed>x</noembed>',
+      '<div style="background: u\\72 l(https://tracker.example.net/e)">escaped</div>',
+      '<div style="background-image: image-set(&quot;https://tracker.example.net/f&quot; 1x)">set</div>',
+      "<p>visible</p>",
+      "",
+    ].join("\r\n");
+    const message = await receiveOne(raw);
+
+    const { html: body } = await json<{ html: string }>(`/messages/${message.id}/html`);
+
+    expect(body).toContain("visible");
+    expect(body).not.toContain("tracker.example.net");
+    expect(body).not.toContain("refresh");
+  });
+
   it("keeps remote images when asked to load them, and still removes active content", async () => {
     const message = await receiveOne(html);
 

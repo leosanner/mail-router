@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useState } from "react";
 import type { SetURLSearchParams } from "react-router";
 import { Link, useSearchParams } from "react-router";
-import type { Mailboxes, MessageListResponse, MessageSummary, UpdateMessagesRequest } from "../../shared/api-types";
+import type { InboxNavigation, MessageListResponse, MessageSummary, UpdateMessagesRequest } from "../../shared/api-types";
 import { useI18n } from "../i18n/I18nProvider";
 import { api } from "../lib/api";
 import { fill, formatListDate } from "../lib/format";
-import { useMailboxes } from "./MailLayout";
+import { useInboxNavigation } from "./MailLayout";
 
 /** The list's filters live in the URL, so a filtered view can be reloaded and linked to. */
 function listQuery(params: URLSearchParams, cursor: string | null): string {
@@ -34,7 +34,7 @@ export function InboxPage() {
   const [error, setError] = useState(false);
   const [selected, setSelected] = useState<string[]>([]);
   const [updating, setUpdating] = useState(false);
-  const { refresh, mailboxes } = useMailboxes();
+  const { refresh, navigation } = useInboxNavigation();
 
   const load = useCallback(
     async (cursor: string | null) => {
@@ -87,7 +87,7 @@ export function InboxPage() {
     <>
       <h1>{unmatched ? t("inbox.unmatched.title") : t("inbox.title")}</h1>
       {unmatched ? <p>{t("inbox.unmatched.lead")}</p> : null}
-      <Filters params={params} setParams={setParams} mailboxes={mailboxes} unmatched={unmatched} />
+      <Filters params={params} setParams={setParams} navigation={navigation} unmatched={unmatched} />
       {error ? <p className="error">{t("inbox.error")}</p> : null}
       {!messages && !error ? <p>{t("inbox.loading")}</p> : null}
       {messages && messages.length === 0 ? <p className="empty-state">
@@ -168,19 +168,19 @@ export function InboxPage() {
 function Filters({
   params,
   setParams,
-  mailboxes,
+  navigation,
   unmatched,
 }: {
   params: URLSearchParams;
   setParams: SetURLSearchParams;
-  mailboxes: Mailboxes | null;
+  navigation: InboxNavigation | null;
   unmatched: boolean;
 }) {
   const { t } = useI18n();
   const [search, setSearch] = useState(params.get("q") ?? "");
   const domainId = params.get("domain") ?? "";
   const addressId = params.get("address") ?? "";
-  const domains = mailboxes?.domains ?? [];
+  const domains = navigation?.domains ?? [];
   const addresses = domains
     .filter((domain) => !domainId || domain.id === domainId)
     .flatMap((domain) => domain.addresses.map((address) => ({ ...address, domainName: domain.name })));

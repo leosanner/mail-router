@@ -37,6 +37,11 @@ const REMOVED = [
   "source",
   "track",
   "noembed",
+  "noscript",
+  "noframes",
+  "xmp",
+  "plaintext",
+  "listing",
 ];
 
 /** Removed, keeping what they contain. */
@@ -86,10 +91,21 @@ function resourceUrl(url: string, options: SanitizeOptions): string | null {
   return null;
 }
 
+/** Decodes CSS escapes (`u\\72 l(` is `url(`), so the checks below see what the browser sees. */
+function unescapeCss(css: string): string {
+  return css
+    .replace(/\\([0-9a-f]{1,6})\s?/gi, (_, hex: string) => {
+      const code = Number.parseInt(hex, 16);
+      return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : "";
+    })
+    .replace(/\\(.)/g, "$1");
+}
+
 /** CSS with no imports, no scripting hooks, and only the `url()`s the options allow. */
 export function sanitizeCss(css: string, options: SanitizeOptions): string {
-  return css
+  return unescapeCss(css)
     .replace(/\/\*[\s\S]*?\*\//g, "")
+    .replace(/(-webkit-)?image-set\([^)]*\)/gi, "none")
     .replace(/@import[^;]*;?/gi, "")
     .replace(/expression\s*\(/gi, "(")
     .replace(/(behavior|-moz-binding)\s*:[^;}]*/gi, "")

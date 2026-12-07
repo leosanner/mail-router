@@ -1,16 +1,16 @@
 import { createContext, useCallback, useContext, useEffect, useState } from "react";
 import { NavLink, Outlet, useSearchParams } from "react-router";
-import type { Mailboxes } from "../../shared/api-types";
+import type { InboxNavigation } from "../../shared/api-types";
 import { useI18n } from "../i18n/I18nProvider";
 import { api } from "../lib/api";
 
-type MailboxesContextValue = { mailboxes: Mailboxes | null; refresh: () => void };
+type InboxNavigationContextValue = { navigation: InboxNavigation | null; refresh: () => void };
 
-const MailboxesContext = createContext<MailboxesContextValue>({ mailboxes: null, refresh: () => {} });
+const InboxNavigationContext = createContext<InboxNavigationContextValue>({ navigation: null, refresh: () => {} });
 
 /** The navigation's Domains, Addresses and unread counts; call `refresh` after changing read or Archived state. */
-export function useMailboxes(): MailboxesContextValue {
-  return useContext(MailboxesContext);
+export function useInboxNavigation(): InboxNavigationContextValue {
+  return useContext(InboxNavigationContext);
 }
 
 function Count({ value }: { value: number }) {
@@ -38,22 +38,22 @@ function FilterLink({ to, label, count }: { to: string; label: string; count?: n
 /** Inbox and Message views, beside navigation per Domain and Address with unread counts. */
 export function MailLayout() {
   const { t } = useI18n();
-  const [mailboxes, setMailboxes] = useState<Mailboxes | null>(null);
+  const [navigation, setNavigation] = useState<InboxNavigation | null>(null);
 
   const refresh = useCallback(() => {
-    void api<Mailboxes>("/mailboxes")
-      .then(setMailboxes)
-      .catch(() => setMailboxes((current) => current));
+    void api<InboxNavigation>("/inbox-navigation")
+      .then(setNavigation)
+      .catch(() => setNavigation((current) => current));
   }, []);
 
   useEffect(refresh, [refresh]);
 
   return (
-    <MailboxesContext.Provider value={{ mailboxes, refresh }}>
+    <InboxNavigationContext.Provider value={{ navigation, refresh }}>
       <div className="mail-layout">
         <nav className="mailbox-nav" aria-label={t("inbox.navLabel")}>
           <FilterLink to="/" label={t("inbox.all")} />
-          {mailboxes?.domains.map((domain) => (
+          {navigation?.domains.map((domain) => (
             <section key={domain.id}>
               <FilterLink to={`/?domain=${domain.id}`} label={domain.name} />
               <ul>
@@ -77,6 +77,6 @@ export function MailLayout() {
           <Outlet />
         </div>
       </div>
-    </MailboxesContext.Provider>
+    </InboxNavigationContext.Provider>
   );
 }

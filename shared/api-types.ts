@@ -191,7 +191,7 @@ export type MessageHtml = { html: string };
 export type UpdateMessagesRequest = { ids: string[]; read?: boolean; archived?: boolean };
 
 /** Domains and their Addresses for the inbox navigation, with unread counts (Archived excluded). */
-export type Mailboxes = {
+export type InboxNavigation = {
   domains: {
     id: string;
     name: string;

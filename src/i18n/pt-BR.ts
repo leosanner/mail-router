@@ -175,7 +175,7 @@ export const ptBR: Record<MessageKey, string> = {
   "message.attachments.error": "Não foi possível baixar esse anexo.",
   "inbox.hasAttachments": "Tem anexos",
 
-  "inbox.navLabel": "Caixas",
+  "inbox.navLabel": "Domínios e Endereços",
   "inbox.all": "Todos os e-mails",
   "inbox.selectAll": "Selecionar todas",
   "inbox.select": "Selecionar esta Mensagem",

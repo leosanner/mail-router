@@ -84,3 +84,14 @@ export const failingBucket = new Proxy(env.MAIL_BUCKET, {
     return typeof value === "function" ? value.bind(target) : value;
   },
 });
+
+/** An R2 bucket whose deletes fail, while writes and reads work. */
+export const bucketWithoutDeletes = new Proxy(env.MAIL_BUCKET, {
+  get(target, property, receiver) {
+    if (property === "delete") return async () => {
+      throw new Error("R2 delete failed");
+    };
+    const value = Reflect.get(target, property, receiver);
+    return typeof value === "function" ? value.bind(target) : value;
+  },
+});

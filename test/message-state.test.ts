@@ -8,7 +8,7 @@ import { stubNeonAuthJwks } from "./support/neon-auth";
 
 type Row = { id: string; subject: string; read: boolean; archived: boolean };
 type Listed = { messages: Row[] };
-type Mailboxes = {
+type InboxNavigation = {
   domains: {
     id: string;
     name: string;
@@ -133,7 +133,7 @@ describe("unread counts", () => {
     await update({ ids: [bySubject(listed, "a").id], read: true });
     await update({ ids: [bySubject(listed, "b").id], archived: true });
 
-    expect(await json<Mailboxes>("/mailboxes")).toEqual({
+    expect(await json<InboxNavigation>("/inbox-navigation")).toEqual({
       domains: [
         {
           id: domainId,

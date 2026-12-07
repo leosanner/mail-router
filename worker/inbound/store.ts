@@ -89,7 +89,8 @@ export async function storeMessage(db: Db, bucket: R2Bucket, input: StoreInput):
     attachments.map(({ content: _content, ...row }) => row),
   );
   if (status === "duplicate") {
-    await bucket.delete(keys);
+    // Leftover files are harmless (Domain removal deletes them); failing here would forward a duplicate.
+    await bucket.delete(keys).catch((error: unknown) => console.error("Duplicate's files could not be removed.", error));
     return { status };
   }
   return { status, id };

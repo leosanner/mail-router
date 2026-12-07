@@ -6,7 +6,7 @@ import type { MessageKey } from "../i18n/catalogues";
 import { api, apiBlob, ApiError } from "../lib/api";
 import { fill, formatDateTime, formatMailbox, formatMailboxes, formatSize } from "../lib/format";
 import { HtmlBody } from "./HtmlBody";
-import { useMailboxes } from "./MailLayout";
+import { useInboxNavigation } from "./MailLayout";
 
 /** One Message: its headers and body. */
 export function MessageView() {
@@ -15,7 +15,7 @@ export function MessageView() {
   const [message, setMessage] = useState<MessageDetail | null>(null);
   const [error, setError] = useState<MessageKey | null>(null);
   const [updateError, setUpdateError] = useState(false);
-  const { refresh } = useMailboxes();
+  const { refresh } = useInboxNavigation();
 
   useEffect(() => {
     setMessage(null);

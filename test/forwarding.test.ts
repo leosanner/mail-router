@@ -4,7 +4,7 @@ import { email } from "./support/emails";
 import { resetFakeCloudflare, seedDestination } from "./support/fake-cloudflare";
 import { failQueries, resetDatabaseFaults } from "./support/fake-database";
 import { resetFakeResend } from "./support/fake-resend";
-import { bucketKeys, deliver, failingBucket } from "./support/inbound";
+import { bucketKeys, bucketWithoutDeletes, deliver, failingBucket } from "./support/inbound";
 import { stubNeonAuthJwks } from "./support/neon-auth";
 
 type Detail = { forwards: { destination: string; outcome: string; reason: string | null }[] };
@@ -67,6 +67,16 @@ describe("forwarding a stored Message", () => {
     const retry = await deliver(raw, { to: "contact@example.com" });
 
     expect(retry).toMatchObject({ threw: null, forwardAttempts: [] });
+  });
+
+  it("forwards nothing for a duplicate even when cleaning up its files fails", async () => {
+    await contactForwardingTo("me@example.net");
+    const raw = email({ messageId: "<cleanup@example.org>" });
+    await deliver(raw, { to: "contact@example.com" });
+
+    const retry = await deliver(raw, { to: "contact@example.com", env: { MAIL_BUCKET: bucketWithoutDeletes } });
+
+    expect(retry).toMatchObject({ threw: null, rejected: null, forwardAttempts: [] });
   });
 
   it("records a failed forward with its reason and still accepts the mail", async () => {

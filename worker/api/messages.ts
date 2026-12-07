@@ -1,5 +1,5 @@
 import { Hono } from "hono";
-import type { Mailboxes, MessageDetail, MessageHtml, MessageListResponse, MessageSummary } from "../../shared/api-types";
+import type { InboxNavigation, MessageDetail, MessageHtml, MessageListResponse, MessageSummary } from "../../shared/api-types";
 import { listAllAddresses } from "../db/addresses";
 import { listDomains } from "../db/domains";
 import {
@@ -141,10 +141,10 @@ messagesApi.patch("/messages", database, async (c) => {
   return c.json({ updated });
 });
 
-messagesApi.get("/mailboxes", database, async (c) => {
+messagesApi.get("/inbox-navigation", database, async (c) => {
   const db = c.get("db");
   const [domains, addresses, counts] = await Promise.all([listDomains(db), listAllAddresses(db), unreadCounts(db)]);
-  const body: Mailboxes = {
+  const body: InboxNavigation = {
     domains: domains.map((domain) => ({
       id: domain.id,
       name: domain.name,
