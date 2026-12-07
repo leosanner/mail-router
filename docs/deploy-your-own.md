@@ -63,7 +63,19 @@ DATABASE_URL='<production connection string>' npm run db:migrate
 
 Whenever a pull request adds a migration, apply it to production **before** merging it; deploys do not run migrations.
 
-## 6. Create the Worker with Workers Builds
+## 6. Create the R2 bucket
+
+Inbound mail is stored in an R2 bucket of your own: the raw email, the HTML body and every Attachment. `wrangler.jsonc` binds a bucket named **`mail-router-mail`** to the Worker as `MAIL_BUCKET`, and a deploy fails if that bucket does not exist, so create it first:
+
+```sh
+npx wrangler r2 bucket create mail-router-mail
+```
+
+Or in the Cloudflare dashboard → **R2** → **Create bucket**, named `mail-router-mail`, with the default location and storage class. Keep it private: Mail Router serves the files itself, only to the signed-in Owner. Enable R2 on the account first if the dashboard asks you to.
+
+**Existing Instances**: create the bucket before you deploy the release that adds Receiving (Spec 3).
+
+## 7. Create the Worker with Workers Builds
 
 1. In the [Cloudflare dashboard](https://dash.cloudflare.com) → **Workers & Pages** → **Create** → **Import a repository**, connect GitHub and pick your fork.
 2. Settings:
@@ -74,7 +86,7 @@ Whenever a pull request adds a migration, apply it to production **before** merg
 3. **Build variables**: add `VITE_NEON_AUTH_URL` = your Auth URL. The app is built with it, so it must be set at build time.
 4. Deploy. The first build creates the Worker. From now on every push to `main` (every merged pull request) deploys to production.
 
-## 7. Configure the Worker
+## 8. Configure the Worker
 
 In the Worker → **Settings** → **Variables and Secrets**, add:
 
@@ -90,7 +102,7 @@ Domain setup needs more settings (`CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID
 
 The committed `wrangler.jsonc` declares no variables and sets `keep_vars: true`, so deploys never overwrite or remove what you set here. If `NEON_AUTH_BASE_URL` is missing or `ALLOWED_EMAILS` is empty, the Instance refuses every request and logs `Instance misconfigured` instead of letting anyone in.
 
-## 8. Add the custom domain
+## 9. Add the custom domain
 
 The domain's DNS zone must be on Cloudflare.
 
@@ -99,7 +111,7 @@ The domain's DNS zone must be on Cloudflare.
 
 The domain lives in your Cloudflare configuration, not in `wrangler.jsonc`. Make sure it matches the trusted domain you added to Neon Auth in step 4.
 
-## 9. Verify the Instance
+## 10. Verify the Instance
 
 Open `https://routing.example.com` and check each item:
 
@@ -115,7 +127,7 @@ Open `https://routing.example.com` and check each item:
 
 1. Copy `.dev.vars.example` to `.dev.vars` and `.env.example` to `.env` (both untracked), and fill them with your Auth URL, your Allowlist and the connection string of the Neon **`dev`** branch.
 2. Apply the migrations to the `dev` branch: `npm run db:migrate` (reads `DATABASE_URL` from `.env`).
-3. `npm run dev` serves the app and `/api` together at `http://localhost:5173`.
+3. `npm run dev` serves the app and `/api` together at `http://localhost:5173`. The R2 bucket is simulated locally, so there is nothing to create.
 
 Tests never touch Neon. They run against Postgres in Docker behind a local Neon HTTP proxy ([ADR-0006](./adr/0006-tests-use-docker-postgres-behind-neon-http-proxy.md)):
 
@@ -132,6 +144,7 @@ npm test
 | `ALLOWED_EMAILS` | Worker variable | Cloudflare; `.dev.vars` locally | The Allowlist: comma-separated emails allowed in, compared case-insensitively. |
 | `DATABASE_URL` | Worker secret | Cloudflare (secret); `.dev.vars` locally (Neon `dev` branch) | Neon Postgres connection string. |
 | `VITE_NEON_AUTH_URL` | Build variable | Cloudflare (Workers Builds → Build variables); `.env` locally | Neon Auth URL the browser app signs in against. Same value as `NEON_AUTH_BASE_URL`. |
+| `MAIL_BUCKET` | R2 binding | `wrangler.jsonc` (bucket `mail-router-mail`, step 6) | Where inbound raw emails, HTML bodies and Attachments are stored. |
 | `DATABASE_URL` (tooling) | Shell / `.env` | Your machine only | Database `npm run db:migrate` applies migrations to. |
 | `CLOUDFLARE_API_TOKEN` | Worker secret | Cloudflare; `.dev.vars` locally | Token Mail Router uses to read zones and change DNS, Email Routing and destination addresses. |
 | `CLOUDFLARE_ACCOUNT_ID` | Worker variable | Cloudflare; `.dev.vars` locally | The account that owns your mail zones. It is on the account overview in the Cloudflare dashboard. |
@@ -148,6 +161,8 @@ Create the token in the Cloudflare dashboard → **My Profile** → **API Tokens
 - Email Routing Rules Write
 - Email Routing Addresses Write
 
-### Do not switch a real Domain over yet
+### Receiving mail
 
-Mail Router can turn on Email Routing and point a Domain's catch-all at this Worker, but until Spec 3 (Receiving) the Worker **rejects every inbound message**. Do not move a Domain that already receives mail until that ships. Adding a Domain and setting it up on a throwaway zone is safe.
+Once a Domain's setup has run, its catch-all sends every inbound email to this Worker. Mail for an Address is stored and copied to the Address's Forwarding destinations; mail for any other local part is kept as an Unmatched message, unless the Domain is set to reject them. Mail for a zone that is not a Domain is refused.
+
+The Worker stores mail in the `mail-router-mail` R2 bucket (step 6). Removing a Domain deletes its Messages and their files from the bucket too.

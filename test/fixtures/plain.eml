@@ -1,0 +1,18 @@
+Authentication-Results: mx.cloudflare.net; dkim=pass header.d=example.org header.s=sel; spf=pass (mx.cloudflare.net: domain of alice@example.org designates 192.0.2.1 as permitted sender) smtp.mailfrom=alice@example.org; dmarc=pass header.from=example.org policy.dmarc=none
+Received: from mail.example.org (mail.example.org [192.0.2.1]) by mx.cloudflare.net with ESMTPS; Mon, 07 Dec 2026 10:00:01 +0000
+From: Alice Sender <alice@example.org>
+To: Contact <Contact@example.com>
+Cc: Bob <bob@example.net>
+Reply-To: Replies <replies@example.org>
+Subject: Quarterly invoice
+Date: Mon, 07 Dec 2026 10:00:00 +0000
+Message-ID: <plain-1@example.org>
+In-Reply-To: <earlier-1@example.com>
+References: <root-1@example.com> <earlier-1@example.com>
+MIME-Version: 1.0
+Content-Type: text/plain; charset=utf-8
+
+Hello,
+
+Please find the quarterly invoice details below.
+Thanks, Alice

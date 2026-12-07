@@ -129,6 +129,75 @@ export type SetupPlan = {
   sending?: { region: string; regionDiffers: boolean; error: string | null };
 };
 
+/** A mailbox as an email header names it. */
+export type Mailbox = { address: string; name: string };
+
+/** A Message as the inbox lists it: no bodies. */
+export type MessageSummary = {
+  id: string;
+  domainId: string;
+  /** Null for an Unmatched message, or once the Address was removed. */
+  addressId: string | null;
+  /** The address the Message was sent to, as received. */
+  recipient: string;
+  unmatched: boolean;
+  from: Mailbox;
+  subject: string;
+  snippet: string;
+  /** From the Date header; null when missing or unreadable. */
+  sentAt: string | null;
+  receivedAt: string;
+  hasAttachments: boolean;
+  read: boolean;
+  archived: boolean;
+};
+
+export type MessageListResponse = { messages: MessageSummary[]; nextCursor: string | null };
+
+/** A result word Cloudflare recorded (`pass`, `fail`, `none`, ...), or null when unavailable. */
+export type AuthenticationResults = { spf: string | null; dkim: string | null; dmarc: string | null };
+
+export type MessageAttachment = {
+  id: string;
+  filename: string;
+  contentType: string;
+  size: number;
+  inline: boolean;
+};
+
+export type ForwardOutcome = "forwarded" | "failed" | "skipped_unverified";
+
+export type MessageForward = { destination: string; outcome: ForwardOutcome; reason: string | null };
+
+export type MessageDetail = MessageSummary & {
+  to: Mailbox[];
+  cc: Mailbox[];
+  replyTo: Mailbox[];
+  messageId: string | null;
+  inReplyTo: string | null;
+  references: string | null;
+  text: string;
+  hasHtml: boolean;
+  authentication: AuthenticationResults;
+  attachments: MessageAttachment[];
+  forwards: MessageForward[];
+};
+
+/** The sanitised HTML body, ready for a sandboxed frame. */
+export type MessageHtml = { html: string };
+
+export type UpdateMessagesRequest = { ids: string[]; read?: boolean; archived?: boolean };
+
+/** Domains and their Addresses for the inbox navigation, with unread counts (Archived excluded). */
+export type Mailboxes = {
+  domains: {
+    id: string;
+    name: string;
+    unmatchedUnread: number;
+    addresses: { id: string; localPart: string; displayName: string; unread: number }[];
+  }[];
+};
+
 /** Stable error codes the /api returns in `{ error }`. */
 export type ApiErrorCode =
   | "unauthorized"

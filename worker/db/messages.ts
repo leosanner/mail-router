@@ -1,0 +1,131 @@
+import { and, desc, eq, sql, type InferSelectModel, type SQL } from "drizzle-orm";
+import type { Db } from "./client";
+import { messageAttachments, messageForwards, messages } from "./schema";
+
+export type MessageRow = InferSelectModel<typeof messages>;
+export type AttachmentRow = InferSelectModel<typeof messageAttachments>;
+export type ForwardRow = InferSelectModel<typeof messageForwards>;
+
+export type NewMessage = Omit<
+  typeof messages.$inferInsert,
+  "search" | "read" | "archived" | "hasAttachments" | "receivedAt"
+>;
+export type NewAttachment = Omit<typeof messageAttachments.$inferInsert, "messageId">;
+
+/**
+ * Saves a Message and its attachment rows. A Message whose Address (or, when Unmatched, whose
+ * Domain and local part) already holds the same `Message-ID` is a duplicate: nothing is written.
+ */
+export async function insertMessage(
+  db: Db,
+  message: NewMessage,
+  attachments: NewAttachment[],
+): Promise<"stored" | "duplicate"> {
+  const inserted = await db
+    .insert(messages)
+    .values({ ...message, hasAttachments: attachments.some((attachment) => !attachment.inline), receivedAt: new Date() })
+    .onConflictDoNothing()
+    .returning({ id: messages.id });
+  if (inserted.length === 0) return "duplicate";
+  if (attachments.length === 0) return "stored";
+  try {
+    await db.insert(messageAttachments).values(attachments.map((attachment) => ({ ...attachment, messageId: message.id })));
+  } catch (error) {
+    await db.delete(messages).where(eq(messages.id, message.id));
+    throw error;
+  }
+  return "stored";
+}
+
+export type MessageFilters = {
+  unmatched: boolean;
+  domainId?: string;
+  addressId?: string;
+  unread?: boolean;
+  archived: boolean;
+  search?: string;
+};
+
+export type Cursor = { receivedAt: Date; id: string };
+
+export function encodeCursor(row: Pick<MessageRow, "receivedAt" | "id">): string {
+  return btoa(`${row.receivedAt.toISOString()}|${row.id}`).replace(/=+$/, "").replace(/\+/g, "-").replace(/\//g, "_");
+}
+
+export function decodeCursor(value: string): Cursor | null {
+  try {
+    const decoded = atob(value.replace(/-/g, "+").replace(/_/g, "/"));
+    const separator = decoded.indexOf("|");
+    if (separator < 0) return null;
+    const receivedAt = new Date(decoded.slice(0, separator));
+    const id = decoded.slice(separator + 1);
+    if (Number.isNaN(receivedAt.getTime()) || !id) return null;
+    return { receivedAt, id };
+  } catch {
+    return null;
+  }
+}
+
+/** Search words as a prefix query: `inv ali` finds "invoice" from "alice". */
+function searchQuery(search: string): SQL | null {
+  const words = search
+    .toLowerCase()
+    .split(/[^\p{L}\p{N}]+/u)
+    .filter(Boolean)
+    .slice(0, 10);
+  if (words.length === 0) return null;
+  const query = words.map((word) => `${word}:*`).join(" & ");
+  return sql`${messages.search} @@ to_tsquery('simple', ${query})`;
+}
+
+/** One page of Messages, newest first. Rows only; bodies stay out of lists. */
+export async function listMessages(db: Db, filters: MessageFilters, cursor: Cursor | null, limit: number) {
+  const conditions: SQL[] = [eq(messages.unmatched, filters.unmatched), eq(messages.archived, filters.archived)];
+  if (filters.domainId) conditions.push(eq(messages.domainId, filters.domainId));
+  if (filters.addressId) conditions.push(eq(messages.addressId, filters.addressId));
+  if (filters.unread) conditions.push(eq(messages.read, false));
+  if (filters.search) {
+    const query = searchQuery(filters.search);
+    if (query) conditions.push(query);
+  }
+  if (cursor) {
+    conditions.push(sql`(${messages.receivedAt}, ${messages.id}) < (${cursor.receivedAt.toISOString()}::timestamptz, ${cursor.id})`);
+  }
+  const rows = await db
+    .select({
+      id: messages.id,
+      domainId: messages.domainId,
+      addressId: messages.addressId,
+      recipient: messages.recipient,
+      unmatched: messages.unmatched,
+      fromAddress: messages.fromAddress,
+      fromName: messages.fromName,
+      subject: messages.subject,
+      snippet: messages.snippet,
+      sentAt: messages.sentAt,
+      receivedAt: messages.receivedAt,
+      hasAttachments: messages.hasAttachments,
+      read: messages.read,
+      archived: messages.archived,
+    })
+    .from(messages)
+    .where(and(...conditions))
+    .orderBy(desc(messages.receivedAt), desc(messages.id))
+    .limit(limit + 1);
+  const page = rows.slice(0, limit);
+  const last = page.at(-1);
+  return { rows: page, nextCursor: rows.length > limit && last ? encodeCursor(last) : null };
+}
+
+export async function findMessage(db: Db, id: string): Promise<MessageRow | null> {
+  const [row] = await db.select().from(messages).where(eq(messages.id, id));
+  return row ?? null;
+}
+
+export async function listAttachments(db: Db, messageId: string): Promise<AttachmentRow[]> {
+  return db.select().from(messageAttachments).where(eq(messageAttachments.messageId, messageId)).orderBy(messageAttachments.filename);
+}
+
+export async function listForwards(db: Db, messageId: string): Promise<ForwardRow[]> {
+  return db.select().from(messageForwards).where(eq(messageForwards.messageId, messageId)).orderBy(messageForwards.createdAt);
+}

@@ -1,4 +1,4 @@
-import { asc, eq, sql, type InferSelectModel } from "drizzle-orm";
+import { and, asc, eq, sql, type InferSelectModel } from "drizzle-orm";
 import type { Db } from "./client";
 import { addresses } from "./schema";
 
@@ -59,4 +59,12 @@ export async function updateAddress(
 export async function deleteAddress(db: Db, id: string): Promise<boolean> {
   const rows = await db.delete(addresses).where(eq(addresses.id, id)).returning({ id: addresses.id });
   return rows.length > 0;
+}
+
+export async function findAddressByLocalPart(db: Db, domainId: string, localPart: string): Promise<AddressRow | null> {
+  const [row] = await db
+    .select()
+    .from(addresses)
+    .where(and(eq(addresses.domainId, domainId), eq(addresses.localPart, localPart)));
+  return row ?? null;
 }

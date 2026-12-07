@@ -23,4 +23,6 @@ export type Bindings = {
    * Defaults to the name in wrangler.jsonc (`mail-router`) when unset.
    */
   EMAIL_WORKER_NAME?: string;
+  /** R2 bucket (wrangler.jsonc binding) holding raw emails, HTML bodies and Attachments. */
+  MAIL_BUCKET: R2Bucket;
 };

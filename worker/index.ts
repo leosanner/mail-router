@@ -1,5 +1,4 @@
 import { Hono } from "hono";
-import { createMiddleware } from "hono/factory";
 import type {
   Address,
   AddressListResponse,
@@ -18,7 +17,10 @@ import type {
   ZoneListResponse,
 } from "../shared/api-types";
 import { isLanguage } from "../shared/language";
-import { accessGate, type GateEnv } from "./access-gate";
+import { accessGate } from "./access-gate";
+import { database, type AppEnv } from "./api/context";
+import { messagesApi } from "./api/messages";
+import { receive } from "./inbound/receive";
 import type { Bindings } from "./env";
 import {
   CloudflareError,
@@ -34,7 +36,7 @@ import {
 import { cloudflareSettings } from "./cloudflare/config";
 import { normalizeLocalPart } from "./addresses/local-part";
 import { AddressExists, deleteAddress, findAddress, insertAddress, listAddresses, updateAddress } from "./db/addresses";
-import { createDb, type Db } from "./db/client";
+import type { Db } from "./db/client";
 import {
   domainZoneIds,
   findDomain,
@@ -74,19 +76,6 @@ import { applyDnsChanges, planDns } from "./setup/dns";
 import { emailWorkerName, planReceiving, receivingStatus } from "./setup/receiving";
 import { applyRemoval, planRemoval } from "./setup/removal";
 import { applyResendRecords, planResendDomain, planResendRecords, sendingView } from "./setup/sending";
-
-type AppEnv = GateEnv & { Variables: GateEnv["Variables"] & { db: Db } };
-
-/** Opens the database for routes that need it; no DATABASE_URL is a misconfigured Instance. */
-const database = createMiddleware<AppEnv>(async (c, next) => {
-  const databaseUrl = c.env.DATABASE_URL?.trim();
-  if (!databaseUrl) {
-    console.error("Instance misconfigured: DATABASE_URL is not set.");
-    return c.json({ error: "instance_misconfigured" }, 503);
-  }
-  c.set("db", createDb(databaseUrl));
-  await next();
-});
 
 export const app = new Hono<AppEnv>().basePath("/api");
 
@@ -692,17 +681,16 @@ app.patch("/me/preferences", database, async (c) => {
   return c.json(saved);
 });
 
+app.route("/", messagesApi);
+
 app.notFound((c) => c.json({ error: "not_found" }, 404));
 
-/**
- * Spec 3 replaces this: until then every inbound message is rejected, so a
- * Domain that already routes mail here does not swallow it silently.
- */
 const handler = {
   fetch: app.fetch,
-  email(message: ForwardableEmailMessage, _env: Env, _ctx: ExecutionContext) {
-    message.setReject("This address is not accepting mail yet.");
+  /** Inbound mail from Cloudflare Email Routing, once per envelope recipient (ADR-0007, ADR-0008). */
+  async email(message: ForwardableEmailMessage, env: Bindings, _ctx: ExecutionContext) {
+    await receive(message, env);
   },
-} satisfies ExportedHandler<Env>;
+} satisfies ExportedHandler<Bindings>;
 
 export default handler;
