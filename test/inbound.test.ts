@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import plain from "./fixtures/plain.eml?raw";
 import { addAddress, addDomains, json, resetBucket, resetDatabase } from "./support/api";
+import { email } from "./support/emails";
 import { resetFakeCloudflare } from "./support/fake-cloudflare";
 import { resetFakeResend } from "./support/fake-resend";
 import { bucketKeys, deliver } from "./support/inbound";
@@ -66,5 +67,59 @@ describe("inbound mail for an Address", () => {
     expect(delivery.rejected).toEqual(expect.any(String));
     expect((await json<Listed>("/messages")).messages).toEqual([]);
     expect(await bucketKeys()).toEqual([]);
+  });
+});
+
+describe("one Message per recipient Address", () => {
+  it("stores an email sent to two Addresses once under each, each with its own state", async () => {
+    const domains = await addDomains("example.com");
+    const contact = await addAddress(domains["example.com"]!, "contact");
+    const sales = await addAddress(domains["example.com"]!, "sales");
+    const raw = email({ to: "contact@example.com, sales@example.com", messageId: "<two@example.org>" });
+
+    await deliver(raw, { to: "contact@example.com" });
+    await deliver(raw, { to: "sales@example.com" });
+
+    const listed = await json<{ messages: { addressId: string; read: boolean }[] }>("/messages");
+    expect(listed.messages.map((message) => message.addressId).sort()).toEqual([contact, sales].sort());
+  });
+
+  it("recognises a retry for the same Address by its Message-ID and stores nothing new", async () => {
+    const domains = await addDomains("example.com");
+    await addAddress(domains["example.com"]!, "contact");
+    const raw = email({ messageId: "<retry@example.org>" });
+
+    const first = await deliver(raw, { to: "contact@example.com" });
+    const retry = await deliver(raw, { to: "contact@example.com" });
+
+    expect(first).toMatchObject({ rejected: null, threw: null });
+    expect(retry).toMatchObject({ rejected: null, threw: null });
+    expect((await json<{ messages: unknown[] }>("/messages")).messages).toHaveLength(1);
+    expect((await bucketKeys()).filter((key) => key.endsWith("raw.eml"))).toHaveLength(1);
+  });
+
+  it("stores one Message when two deliveries of the same email race", async () => {
+    const domains = await addDomains("example.com");
+    await addAddress(domains["example.com"]!, "contact");
+    const raw = email({ messageId: "<race@example.org>" });
+
+    const deliveries = await Promise.all([
+      deliver(raw, { to: "contact@example.com" }),
+      deliver(raw, { to: "contact@example.com" }),
+    ]);
+
+    expect(deliveries.map((delivery) => delivery.threw)).toEqual([null, null]);
+    expect((await json<{ messages: unknown[] }>("/messages")).messages).toHaveLength(1);
+  });
+
+  it("always stores mail without a Message-ID, even when it arrives twice", async () => {
+    const domains = await addDomains("example.com");
+    await addAddress(domains["example.com"]!, "contact");
+    const raw = email({ messageId: null });
+
+    await deliver(raw, { to: "contact@example.com" });
+    await deliver(raw, { to: "contact@example.com" });
+
+    expect((await json<{ messages: unknown[] }>("/messages")).messages).toHaveLength(2);
   });
 });
