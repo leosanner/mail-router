@@ -184,3 +184,9 @@ export async function unreadCounts(db: Db) {
     unmatchedByDomain: new Map(unmatchedByDomain.map((row) => [row.domainId, row.unread])),
   };
 }
+
+/** Messages a Domain holds, Unmatched messages included. */
+export async function countDomainMessages(db: Db, domainId: string): Promise<number> {
+  const [row] = await db.select({ total: count() }).from(messages).where(eq(messages.domainId, domainId));
+  return row?.total ?? 0;
+}

@@ -149,7 +149,7 @@ textarea { min-height: 6rem; resize: vertical; }
   border-radius: 8px;
 }
 .address-row header { display: flex; justify-content: space-between; gap: 1rem; align-items: baseline; }
-.address-actions { display: flex; gap: 0.5rem; margin-top: 0.75rem; }
+.address-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin-top: 0.75rem; }
 .hint { color: var(--muted); font-size: 0.85rem; margin: 0; }
 .domain-statuses { display: flex; gap: 1.5rem; color: var(--muted); font-size: 0.9rem; }
 .domain-statuses strong { color: var(--text); font-weight: 500; }

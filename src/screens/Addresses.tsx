@@ -190,6 +190,7 @@ export function Addresses({
                   </button>
                   {confirming === address.id ? (
                     <>
+                      <span className="hint">{t("domains.addresses.deleteKeepsMessages")}</span>
                       <button type="button" onClick={() => void remove(address)}>
                         {t("domains.addresses.confirmDelete")}
                       </button>

@@ -121,6 +121,8 @@ export type RemovalPreview = {
   /** True when Mail Router replaced a catch-all that cannot be put back. */
   catchAllReplaced: boolean;
   addresses: { localPart: string }[];
+  /** Messages (Unmatched messages included) removal deletes, with their files. */
+  messageCount: number;
 };
 
 export type SetupPlan = {

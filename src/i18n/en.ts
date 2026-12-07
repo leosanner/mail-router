@@ -198,6 +198,10 @@ export const en = {
   "inbox.filter.clear": "Clear filters",
   "inbox.noMatches": "Nothing matches these filters or this search.",
 
+  "domains.addresses.deleteKeepsMessages": "Its Messages are kept and stay in the inbox, showing the address they were sent to.",
+  "domains.remove.messages": "Delete {count} Messages, Unmatched messages included, with their Attachments. This cannot be undone.",
+  "domains.remove.noMessages": "This Domain has no Messages.",
+
   "language.label": "Language",
   "language.en": "English",
   "language.pt-BR": "Português (Brasil)",

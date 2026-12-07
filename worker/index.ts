@@ -62,6 +62,7 @@ import {
   listForwardingDestinations,
   replaceAddressDestinations,
 } from "./db/forwarding-destinations";
+import { countDomainMessages } from "./db/messages";
 import { getPreferences, saveLanguage } from "./db/preferences";
 import {
   ResendError,
@@ -411,6 +412,7 @@ app.get("/domains/:id/removal-preview", database, async (c) => {
     changes: planRemoval(domain),
     catchAllReplaced: domain.catchAllReplaced,
     addresses: (await listAddresses(c.get("db"), domain.id)).map((address) => ({ localPart: address.localPart })),
+    messageCount: await countDomainMessages(c.get("db"), domain.id),
   };
   return c.json(body);
 });

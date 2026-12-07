@@ -200,6 +200,10 @@ export const ptBR: Record<MessageKey, string> = {
   "inbox.filter.clear": "Limpar filtros",
   "inbox.noMatches": "Nada corresponde a estes filtros ou a esta busca.",
 
+  "domains.addresses.deleteKeepsMessages": "As Mensagens dele são mantidas e continuam na caixa de entrada, mostrando o endereço para o qual foram enviadas.",
+  "domains.remove.messages": "Excluir {count} Mensagens, incluindo as Mensagens sem Endereço, com os anexos. Isso não pode ser desfeito.",
+  "domains.remove.noMessages": "Este Domínio não tem Mensagens.",
+
   "language.label": "Idioma",
   "language.en": "English",
   "language.pt-BR": "Português (Brasil)",
