@@ -19,6 +19,16 @@ export class ApiError extends Error {
   }
 }
 
+/** Fetches a file from the Worker's /api as the signed-in Owner (files are never public). */
+export async function apiBlob(path: string): Promise<Blob> {
+  const token = await getAccessToken();
+  const headers = new Headers();
+  if (token) headers.set("authorization", `Bearer ${token}`);
+  const res = await fetch(`/api${path}`, { headers });
+  if (!res.ok) throw new ApiError(res.status, "file_unavailable");
+  return res.blob();
+}
+
 /** Calls the Worker's /api with the session's JWT as a bearer token. */
 export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   const token = await getAccessToken();

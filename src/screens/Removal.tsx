@@ -4,6 +4,7 @@ import type { RemovalChange, RemovalPreview } from "../../shared/api-types";
 import { useI18n } from "../i18n/I18nProvider";
 import type { MessageKey } from "../i18n/catalogues";
 import { api, ApiError } from "../lib/api";
+import { fill } from "../lib/format";
 
 function changeKey(change: RemovalChange): MessageKey {
   if (change.kind === "email_routing") {
@@ -72,6 +73,11 @@ export function Removal({ domainId, domainName }: { domainId: string; domainName
       ) : (
         <p>{t("domains.remove.noAddresses")}</p>
       )}
+      <p className={preview.messageCount > 0 ? "notice warning" : undefined}>
+        {preview.messageCount > 0
+          ? fill(t("domains.remove.messages"), { count: String(preview.messageCount) })
+          : t("domains.remove.noMessages")}
+      </p>
       <form
         className="address-form"
         onSubmit={(event) => {

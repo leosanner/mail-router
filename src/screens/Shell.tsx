@@ -13,6 +13,9 @@ export function Shell({ owner }: { owner: OwnerProfile }) {
       <header className="shell-header">
         <span className="brand">{t("app.name")}</span>
         <nav aria-label={t("shell.nav")} className="shell-nav">
+          <NavLink to="/" end>
+            {t("inbox.nav")}
+          </NavLink>
           <NavLink to="/domains">{t("domains.nav")}</NavLink>
           <NavLink to="/destinations">{t("destinations.nav")}</NavLink>
         </nav>

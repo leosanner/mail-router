@@ -90,3 +90,9 @@ export async function recordCatchAllSet(db: Db, id: string): Promise<void> {
     .set({ catchAllSetByMailRouter: true, updatedAt: sql`now()` })
     .where(eq(domains.id, id));
 }
+
+/** The Domain whose name is exactly this (lower-cased) domain, as the inbound handler resolves recipients. */
+export async function findDomainByName(db: Db, name: string): Promise<DomainRow | null> {
+  const [row] = await db.select().from(domains).where(eq(domains.name, name.toLowerCase()));
+  return row ?? null;
+}

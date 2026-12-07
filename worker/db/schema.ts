@@ -1,5 +1,18 @@
 import { sql } from "drizzle-orm";
-import { boolean, check, pgTable, primaryKey, text, timestamp, unique } from "drizzle-orm/pg-core";
+import {
+  boolean,
+  check,
+  customType,
+  index,
+  integer,
+  jsonb,
+  pgTable,
+  primaryKey,
+  text,
+  timestamp,
+  unique,
+  uniqueIndex,
+} from "drizzle-orm/pg-core";
 
 /** One row per Owner, keyed by their Neon Auth user id. */
 export const ownerPreferences = pgTable(
@@ -71,4 +84,104 @@ export const addressDestinations = pgTable(
       .references(() => forwardingDestinations.id, { onDelete: "cascade" }),
   },
   (table) => [primaryKey({ columns: [table.addressId, table.destinationId] })],
+);
+
+const tsvector = customType<{ data: string }>({ dataType: () => "tsvector" });
+
+/** A mailbox as a header names it: `{ address, name }`. */
+export type MailboxJson = { address: string; name: string };
+
+/**
+ * An inbound Message: one row per recipient Address (or Unmatched recipient). Files live in
+ * R2 under `domains/<domainId>/messages/<id>/`; the row is written after them. Removing the
+ * Address keeps the row (address_id becomes null); removing the Domain deletes it.
+ * SPF, DKIM and DMARC are the raw result words Cloudflare recorded, or null when unavailable.
+ */
+export const messages = pgTable(
+  "messages",
+  {
+    id: text("id").primaryKey(),
+    domainId: text("domain_id")
+      .notNull()
+      .references(() => domains.id, { onDelete: "cascade" }),
+    addressId: text("address_id").references(() => addresses.id, { onDelete: "set null" }),
+    recipient: text("recipient").notNull(),
+    recipientLocalPart: text("recipient_local_part").notNull(),
+    unmatched: boolean("unmatched").notNull().default(false),
+    messageIdHeader: text("message_id_header"),
+    inReplyTo: text("in_reply_to"),
+    references: text("references"),
+    fromAddress: text("from_address").notNull().default(""),
+    fromName: text("from_name").notNull().default(""),
+    to: jsonb("to").$type<MailboxJson[]>().notNull().default([]),
+    cc: jsonb("cc").$type<MailboxJson[]>().notNull().default([]),
+    replyTo: jsonb("reply_to").$type<MailboxJson[]>().notNull().default([]),
+    subject: text("subject").notNull().default(""),
+    sentAt: timestamp("sent_at", { withTimezone: true }),
+    receivedAt: timestamp("received_at", { withTimezone: true }).notNull().defaultNow(),
+    textBody: text("text_body").notNull().default(""),
+    snippet: text("snippet").notNull().default(""),
+    hasHtml: boolean("has_html").notNull().default(false),
+    hasAttachments: boolean("has_attachments").notNull().default(false),
+    rawSize: integer("raw_size").notNull().default(0),
+    rawKey: text("raw_key").notNull(),
+    htmlKey: text("html_key"),
+    read: boolean("read").notNull().default(false),
+    archived: boolean("archived").notNull().default(false),
+    spf: text("spf"),
+    dkim: text("dkim"),
+    dmarc: text("dmarc"),
+    search: tsvector("search")
+      .notNull()
+      .generatedAlwaysAs(
+        sql`setweight(to_tsvector('simple'::regconfig, coalesce(from_name, '') || ' ' || coalesce(from_address, '') || ' ' || translate(coalesce(from_address, ''), '@.', '  ')), 'A') || setweight(to_tsvector('simple'::regconfig, coalesce(subject, '')), 'B') || setweight(to_tsvector('simple'::regconfig, coalesce(text_body, '')), 'C')`,
+      ),
+  },
+  (table) => [
+    unique("messages_address_message_id").on(table.addressId, table.messageIdHeader),
+    uniqueIndex("messages_unmatched_message_id")
+      .on(table.domainId, table.recipientLocalPart, table.messageIdHeader)
+      .where(sql`${table.unmatched}`),
+    index("messages_received").on(table.receivedAt.desc(), table.id.desc()),
+    index("messages_domain").on(table.domainId),
+    index("messages_address").on(table.addressId),
+    index("messages_search").using("gin", table.search),
+  ],
+);
+
+/** A file that arrived with a Message, inline (`cid:`) parts included. */
+export const messageAttachments = pgTable(
+  "message_attachments",
+  {
+  id: text("id").primaryKey(),
+  messageId: text("message_id")
+    .notNull()
+    .references(() => messages.id, { onDelete: "cascade" }),
+  filename: text("filename").notNull(),
+  contentType: text("content_type").notNull(),
+  size: integer("size").notNull(),
+  contentId: text("content_id"),
+  inline: boolean("inline").notNull().default(false),
+  r2Key: text("r2_key").notNull(),
+  },
+  (table) => [index("message_attachments_message").on(table.messageId)],
+);
+
+/** What happened when a Message was copied to one Forwarding destination. */
+export const messageForwards = pgTable(
+  "message_forwards",
+  {
+    id: text("id").primaryKey(),
+    messageId: text("message_id")
+      .notNull()
+      .references(() => messages.id, { onDelete: "cascade" }),
+    destination: text("destination").notNull(),
+    outcome: text("outcome", { enum: ["forwarded", "failed", "skipped_unverified"] }).notNull(),
+    reason: text("reason"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("message_forwards_message").on(table.messageId),
+    check("message_forwards_outcome_check", sql`${table.outcome} in ('forwarded', 'failed', 'skipped_unverified')`),
+  ],
 );

@@ -4,6 +4,7 @@ import type { DomainDetail, SetupChange, SetupPlan } from "../../shared/api-type
 import { useI18n } from "../i18n/I18nProvider";
 import type { MessageKey } from "../i18n/catalogues";
 import { api, ApiError } from "../lib/api";
+import { fill } from "../lib/format";
 import { Addresses } from "./Addresses";
 import { Removal } from "./Removal";
 import { receivingStatusKey, sendingStatusKey } from "./receiving-status";
@@ -15,10 +16,6 @@ const planText: Record<string, MessageKey> = {
   "catch_all.keep": "domains.plan.catchAll.keep",
   "resend_domain.create": "domains.plan.resendDomain.create",
 };
-
-function fill(template: string, values: Record<string, string>): string {
-  return template.replace(/\{(\w+)\}/g, (_, name: string) => values[name] ?? "");
-}
 
 function changeText(change: SetupChange, t: (key: MessageKey) => string): string {
   const content = change.record?.content ?? "";

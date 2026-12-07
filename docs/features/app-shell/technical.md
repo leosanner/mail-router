@@ -5,7 +5,7 @@
 | Module | Responsibility |
 |---|---|
 | `src/App.tsx` | Routes: `/sign-in`, `/access-not-granted`, `/` (shell); each Owner state redirects to its route. |
-| `src/screens/` | `SignIn`, `AccessNotGranted`, `Shell` (header, navigation placeholder, account menu, home), `StatusScreen` (loading and errors). |
+| `src/screens/` | `SignIn`, `AccessNotGranted`, `Shell` (header, navigation, account menu; the index route is the inbox from [Receiving](../receiving/technical.md)), `StatusScreen` (loading and errors). |
 | `src/i18n/en.ts`, `src/i18n/pt-BR.ts` | The catalogues. English is the source; pt-BR is typed against its keys. |
 | `src/i18n/I18nProvider.tsx` | Current language, `t(key)`, and choosing a language (device storage plus Owner preferences). |
 | `src/i18n/LanguageToggle.tsx` | The toggle shown in the account menu and on signed-out screens. |
@@ -64,4 +64,4 @@ Locally: `npm run db:test:up`, then `npm test`. CI runs the same two containers 
 ## Known limitations
 
 - No browser end-to-end tests; screens are checked manually with the guide's checklist.
-- The navigation is an empty placeholder until later specs add sections.
+- The navigation links to the inbox, Domains and Forwarding destinations; writing arrives in Spec 4.

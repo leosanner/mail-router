@@ -2,14 +2,14 @@
 feature: app-shell
 status: active
 created: 2026-12-05
-updated: 2026-12-05
-spec: "#1"
-milestone: "Foundation"
+updated: 2026-12-07
+spec: "#17"
+milestone: "Receiving"
 ---
 
 # App shell
 
-The frame every screen of Mail Router lives in, in English or Portuguese (pt-BR). Signed in and allowed, the Owner sees a header with navigation (empty until later specs add Domains, inbox and writing), a placeholder home, and an account menu with a language toggle and sign-out. The sign-in and "access not granted" screens are translated too and carry the same toggle.
+The frame every screen of Mail Router lives in, in English or Portuguese (pt-BR). Signed in and allowed, the Owner sees a header with navigation (Inbox, Domains, Forwarding) and an account menu with a language toggle and sign-out. The home page is the [inbox](../receiving/README.md). The sign-in and "access not granted" screens are translated too and carry the same toggle.
 
 ## How it works
 

@@ -5,7 +5,9 @@ import { AccessNotGranted } from "./screens/AccessNotGranted";
 import { DestinationsPage } from "./screens/Destinations";
 import { DomainPage } from "./screens/DomainPage";
 import { DomainsPage } from "./screens/Domains";
-import { Home } from "./screens/Home";
+import { InboxPage } from "./screens/Inbox";
+import { MailLayout } from "./screens/MailLayout";
+import { MessageView } from "./screens/MessageView";
 import { Shell } from "./screens/Shell";
 import { SignIn } from "./screens/SignIn";
 import { StatusScreen } from "./screens/StatusScreen";
@@ -30,7 +32,10 @@ function AppRoutes() {
         element={state.status === "not-allowlisted" ? <AccessNotGranted /> : <Navigate to={home} replace />}
       />
       <Route path="/" element={state.status === "ready" ? <Shell owner={state.owner} /> : <Navigate to={home} replace />}>
-        <Route index element={<Home />} />
+        <Route element={<MailLayout />}>
+          <Route index element={<InboxPage />} />
+          <Route path="messages/:messageId" element={<MessageView />} />
+        </Route>
         <Route path="domains" element={<DomainsPage />} />
         <Route path="domains/:domainId" element={<DomainPage />} />
         <Route path="destinations" element={<DestinationsPage />} />

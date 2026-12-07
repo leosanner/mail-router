@@ -45,3 +45,14 @@ export async function deleteForwardingDestination(db: Db, id: string): Promise<b
   const rows = await db.delete(forwardingDestinations).where(eq(forwardingDestinations.id, id)).returning({ id: forwardingDestinations.id });
   return rows.length > 0;
 }
+
+/** The emails of the Forwarding destinations an Address copies inbound mail to. */
+export async function listAddressDestinationEmails(db: Db, addressId: string): Promise<string[]> {
+  const rows = await db
+    .select({ email: forwardingDestinations.email })
+    .from(addressDestinations)
+    .innerJoin(forwardingDestinations, eq(forwardingDestinations.id, addressDestinations.destinationId))
+    .where(eq(addressDestinations.addressId, addressId))
+    .orderBy(asc(forwardingDestinations.email));
+  return rows.map((row) => row.email);
+}

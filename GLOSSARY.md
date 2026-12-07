@@ -35,7 +35,7 @@ _Avoid_: Forward target, redirect
 ## Mail
 
 **Message**:
-A single email, either inbound (received on a Domain) or outbound (sent from an Address).
+A single email, either inbound (received on a Domain) or outbound (sent from an Address). An inbound email sent to several Addresses becomes one Message per Address, each read and Archived on its own. The same email arriving twice for the same Address is one Message.
 _Avoid_: Mail, item
 
 **Unmatched message**:
@@ -57,6 +57,10 @@ _Avoid_: Done, hidden
 **Delivery status**:
 What happened to an outbound Message after sending: delivered, bounced or complained (marked as spam by the recipient).
 _Avoid_: Sending state, result
+
+**Authentication results**:
+The SPF, DKIM and DMARC verdicts Cloudflare recorded for an inbound Message. A Message whose DMARC did not pass is shown with a warning, never hidden or refused.
+_Avoid_: Spam score, verification
 
 **Attachment**:
 A file that arrived with an inbound Message.

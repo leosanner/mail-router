@@ -14,7 +14,7 @@
 | `worker/setup/removal.ts` | Removal preview and removal: undoes only what the Domain row says Mail Router created. |
 | `worker/addresses/local-part.ts` | Normalises and validates a local part. |
 | `worker/db/domains.ts`, `addresses.ts`, `forwarding-destinations.ts` | Persistence. |
-| `worker/index.ts` | The `/api` routes (see [api.md](./api.md)) and the `email()` handler that rejects inbound mail until Spec 3. |
+| `worker/index.ts` | The `/api` routes (see [api.md](./api.md)) and the `email()` export, which hands inbound mail to [Receiving](../receiving/technical.md). |
 | `shared/api-types.ts` | Request, response and plan types shared by the Worker and the app. |
 | `src/screens/Domains.tsx`, `DomainPage.tsx`, `Addresses.tsx`, `Removal.tsx`, `Destinations.tsx` | Zone picker and Domain list; Domain page with statuses, plan, confirmations, Check again, Retry Sending, Unmatched setting; Address editor; removal; Forwarding destinations. All strings go through `src/i18n`. |
 
@@ -117,7 +117,7 @@ flowchart TD
   K --> L[Delete the Domain; its Addresses cascade]
 ```
 
-Any provider failure stops removal with `502 provider_error` (step `remove_domain`) and keeps the Domain, so removal can be retried. When Email Routing is disabled, the catch-all is not disabled separately. Cloudflare is expected to remove its own MX, SPF and DKIM records at that point (still to be confirmed, see [Provider checks](#provider-checks-14)). The preview lists one entry per kind (`email_routing`, `catch_all`, `resend`, `dmarc`) as `disable`, `delete` or `leave`, plus `catchAllReplaced` and the Addresses that will be deleted.
+Any provider failure stops removal with `502 provider_error` (step `remove_domain`) and keeps the Domain, so removal can be retried. When Email Routing is disabled, the catch-all is not disabled separately. Cloudflare is expected to remove its own MX, SPF and DKIM records at that point (still to be confirmed, see [Provider checks](#provider-checks-14)). The preview lists one entry per kind (`email_routing`, `catch_all`, `resend`, `dmarc`) as `disable`, `delete` or `leave`, plus `catchAllReplaced`, the Addresses that will be deleted, and `messageCount`, the Messages (Unmatched included) that will be deleted with their R2 files.
 
 Removal does **not** undo DNS edits made during setup: the Resend records written at `send` and `resend._domainkey`, the SPF merge, and the deleted foreign MX records stay as they are.
 
@@ -145,11 +145,11 @@ Adding one lists the account's destination addresses (`/accounts/{id}/email/rout
 
 ## Inbound mail
 
-The Worker's `email()` handler calls `setReject("This address is not accepting mail yet.")` for every Message. Spec 3 replaces it. Per [ADR-0007](../../adr/0007-catch-all-to-worker.md), the catch-all is the only Email Routing rule Mail Router uses. Forwarding happens in the Worker, not through Cloudflare rules.
+The Worker's `email()` handler stores and forwards inbound mail; see [Receiving](../receiving/technical.md). Per [ADR-0007](../../adr/0007-catch-all-to-worker.md), the catch-all is the only Email Routing rule Mail Router uses. Forwarding happens in the Worker, not through Cloudflare rules.
 
 ## Tests
 
-`test/domains.test.ts`, `test/addresses.test.ts`, `test/forwarding-destinations.test.ts` and `test/removal.test.ts` go through the Worker's `/api` with a real database ([ADR-0006](../../adr/0006-tests-use-docker-postgres-behind-neon-http-proxy.md)). `test/inbound.test.ts` calls the `email()` export. Outbound requests hit two stateful in-memory fakes plugged into the test fetch stub:
+`test/domains.test.ts`, `test/addresses.test.ts`, `test/forwarding-destinations.test.ts` and `test/removal.test.ts` go through the Worker's `/api` with a real database ([ADR-0006](../../adr/0006-tests-use-docker-postgres-behind-neon-http-proxy.md)). The inbound tests are described in [Receiving](../receiving/technical.md#tests). Outbound requests hit two stateful in-memory fakes plugged into the test fetch stub:
 
 - `test/support/fake-cloudflare.ts`: zones (paged), DNS records, Email Routing (refuses to enable with foreign root MX, error 2008; creates and locks its MX, SPF and DKIM records on enable; removes them on disable), the catch-all rule, destination addresses, one-shot failures and "dashboard" drift.
 - `test/support/fake-resend.ts`: domains with region, records (including a CNAME), status, verify and delete; a one-shot create failure such as the domain limit.
