@@ -9,6 +9,7 @@ import { parseEmail, unparsedEmail, type ParsedEmail } from "./parse";
 import { storeMessage, type Stored } from "./store";
 
 export const UNKNOWN_DOMAIN = "This domain does not receive mail here.";
+export const UNKNOWN_ADDRESS = "This address does not exist.";
 
 async function readRaw(message: ForwardableEmailMessage): Promise<Uint8Array> {
   return new Uint8Array(await new Response(message.raw).arrayBuffer());
@@ -72,6 +73,10 @@ export async function receive(message: ForwardableEmailMessage, env: Bindings): 
 
   const localPart = normalizeLocalPart(rawLocalPart) ?? rawLocalPart;
   const address = await findAddressByLocalPart(db, domain.id, localPart);
+  if (!address && domain.rejectUnmatched) {
+    message.setReject(UNKNOWN_ADDRESS);
+    return;
+  }
 
   let stored: Stored | null = null;
   let storeError: unknown = null;

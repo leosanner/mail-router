@@ -156,6 +156,11 @@ export const ptBR: Record<MessageKey, string> = {
   "message.forward.skipped": "Não encaminhada para {destination}: o destino não está verificado na Cloudflare. ({reason})",
   "message.forward.forwarded": "Encaminhada para {destinations}.",
 
+  "inbox.unmatched.title": "Mensagens sem Endereço",
+  "inbox.unmatched.lead": "E-mails enviados para partes locais que não são Endereços. Eles nunca são encaminhados.",
+  "inbox.unmatched.empty": "Nenhuma Mensagem sem Endereço.",
+  "inbox.unmatched.nav": "Sem Endereço",
+
   "language.label": "Idioma",
   "language.en": "English",
   "language.pt-BR": "Português (Brasil)",

@@ -154,6 +154,11 @@ export const en = {
   "message.forward.skipped": "Not forwarded to {destination}: the destination is not verified in Cloudflare. ({reason})",
   "message.forward.forwarded": "Forwarded to {destinations}.",
 
+  "inbox.unmatched.title": "Unmatched messages",
+  "inbox.unmatched.lead": "Mail sent to local parts that are not Addresses. It is never forwarded.",
+  "inbox.unmatched.empty": "No Unmatched messages.",
+  "inbox.unmatched.nav": "Unmatched",
+
   "language.label": "Language",
   "language.en": "English",
   "language.pt-BR": "Português (Brasil)",

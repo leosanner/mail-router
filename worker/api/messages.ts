@@ -6,6 +6,7 @@ import {
   listAttachments,
   listForwards,
   listMessages,
+  type MessageFilters,
   type MessageRow,
 } from "../db/messages";
 import { database, type AppEnv } from "./context";
@@ -48,6 +49,22 @@ function presentSummary(row: SummaryRow): MessageSummary {
   };
 }
 
+/**
+ * The list's query string: `view=unmatched` for Unmatched messages (default: the inbox),
+ * `domain`, `address`, `unread=1`, `archived=1` (default: not Archived) and `q` to search.
+ */
+function filtersFrom(query: (name: string) => string | undefined): MessageFilters {
+  const text = (name: string) => query(name)?.trim() || undefined;
+  return {
+    unmatched: query("view") === "unmatched",
+    domainId: text("domain"),
+    addressId: text("address"),
+    unread: query("unread") === "1",
+    archived: query("archived") === "1",
+    search: text("q"),
+  };
+}
+
 export const messagesApi = new Hono<AppEnv>();
 
 messagesApi.get("/messages", database, async (c) => {
@@ -56,7 +73,7 @@ messagesApi.get("/messages", database, async (c) => {
   if (cursorParam && !cursor) return c.json({ error: "invalid_request" }, 400);
   const limitParam = Number(c.req.query("limit") ?? PAGE_SIZE);
   const limit = Number.isInteger(limitParam) && limitParam > 0 ? Math.min(limitParam, 100) : PAGE_SIZE;
-  const page = await listMessages(c.get("db"), { unmatched: false, archived: false }, cursor, limit);
+  const page = await listMessages(c.get("db"), filtersFrom((name) => c.req.query(name)), cursor, limit);
   const body: MessageListResponse = { messages: page.rows.map(presentSummary), nextCursor: page.nextCursor };
   return c.json(body);
 });
