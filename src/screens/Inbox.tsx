@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
+import type { SetURLSearchParams } from "react-router";
 import { Link, useSearchParams } from "react-router";
-import type { MessageListResponse, MessageSummary, UpdateMessagesRequest } from "../../shared/api-types";
+import type { Mailboxes, MessageListResponse, MessageSummary, UpdateMessagesRequest } from "../../shared/api-types";
 import { useI18n } from "../i18n/I18nProvider";
 import { api } from "../lib/api";
 import { fill, formatListDate } from "../lib/format";
@@ -23,8 +24,9 @@ function listQuery(params: URLSearchParams, cursor: string | null): string {
  */
 export function InboxPage() {
   const { t, language } = useI18n();
-  const [params] = useSearchParams();
+  const [params, setParams] = useSearchParams();
   const unmatched = params.get("view") === "unmatched";
+  const filtered = ["q", "unread", "archived", "address", ...(unmatched ? [] : ["domain"])].some((name) => params.get(name));
   const paramsKey = listQuery(params, null);
   const [messages, setMessages] = useState<MessageSummary[] | null>(null);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
@@ -32,7 +34,7 @@ export function InboxPage() {
   const [error, setError] = useState(false);
   const [selected, setSelected] = useState<string[]>([]);
   const [updating, setUpdating] = useState(false);
-  const { refresh } = useMailboxes();
+  const { refresh, mailboxes } = useMailboxes();
 
   const load = useCallback(
     async (cursor: string | null) => {
@@ -85,9 +87,12 @@ export function InboxPage() {
     <>
       <h1>{unmatched ? t("inbox.unmatched.title") : t("inbox.title")}</h1>
       {unmatched ? <p>{t("inbox.unmatched.lead")}</p> : null}
+      <Filters params={params} setParams={setParams} mailboxes={mailboxes} unmatched={unmatched} />
       {error ? <p className="error">{t("inbox.error")}</p> : null}
       {!messages && !error ? <p>{t("inbox.loading")}</p> : null}
-      {messages && messages.length === 0 ? <p className="empty-state">{t(unmatched ? "inbox.unmatched.empty" : "inbox.empty")}</p> : null}
+      {messages && messages.length === 0 ? <p className="empty-state">
+          {t(filtered ? "inbox.noMatches" : unmatched ? "inbox.unmatched.empty" : "inbox.empty")}
+        </p> : null}
       {messages && messages.length > 0 ? (
         <div className="bulk-bar">
           <label className="checkbox">
@@ -156,5 +161,101 @@ export function InboxPage() {
         </button>
       ) : null}
     </>
+  );
+}
+
+/** Search box and filters. Every change goes to the URL, which the list reads. */
+function Filters({
+  params,
+  setParams,
+  mailboxes,
+  unmatched,
+}: {
+  params: URLSearchParams;
+  setParams: SetURLSearchParams;
+  mailboxes: Mailboxes | null;
+  unmatched: boolean;
+}) {
+  const { t } = useI18n();
+  const [search, setSearch] = useState(params.get("q") ?? "");
+  const domainId = params.get("domain") ?? "";
+  const addressId = params.get("address") ?? "";
+  const domains = mailboxes?.domains ?? [];
+  const addresses = domains
+    .filter((domain) => !domainId || domain.id === domainId)
+    .flatMap((domain) => domain.addresses.map((address) => ({ ...address, domainName: domain.name })));
+
+  useEffect(() => setSearch(params.get("q") ?? ""), [params]);
+
+  function set(changes: Record<string, string | null>) {
+    const next = new URLSearchParams(params);
+    for (const [name, value] of Object.entries(changes)) {
+      if (value) next.set(name, value);
+      else next.delete(name);
+    }
+    setParams(next);
+  }
+
+  return (
+    <form
+      className="inbox-filters"
+      role="search"
+      onSubmit={(event) => {
+        event.preventDefault();
+        set({ q: search.trim() || null });
+      }}
+    >
+      <label className="inbox-search">
+        <span className="visually-hidden">{t("inbox.search")}</span>
+        <input
+          type="search"
+          value={search}
+          placeholder={t("inbox.searchPlaceholder")}
+          onChange={(event) => setSearch(event.target.value)}
+        />
+      </label>
+      <button type="submit">{t("inbox.searchSubmit")}</button>
+      <label>
+        <span className="visually-hidden">{t("inbox.filter.domain")}</span>
+        <select value={domainId} onChange={(event) => set({ domain: event.target.value || null, address: null })}>
+          <option value="">{t("inbox.filter.anyDomain")}</option>
+          {domains.map((domain) => (
+            <option key={domain.id} value={domain.id}>
+              {domain.name}
+            </option>
+          ))}
+        </select>
+      </label>
+      {unmatched ? null : (
+        <label>
+          <span className="visually-hidden">{t("inbox.filter.address")}</span>
+          <select value={addressId} onChange={(event) => set({ address: event.target.value || null })}>
+            <option value="">{t("inbox.filter.anyAddress")}</option>
+            {addresses.map((address) => (
+              <option key={address.id} value={address.id}>
+                {address.localPart}@{address.domainName}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      <label className="checkbox">
+        <input type="checkbox" checked={params.get("unread") === "1"} onChange={(event) => set({ unread: event.target.checked ? "1" : null })} />
+        {t("inbox.filter.unread")}
+      </label>
+      <label className="checkbox">
+        <input
+          type="checkbox"
+          checked={params.get("archived") === "1"}
+          onChange={(event) => set({ archived: event.target.checked ? "1" : null })}
+        />
+        {t("inbox.filter.archived")}
+      </label>
+      {["q", "unread", "archived", "address", "domain"].some((name) => params.get(name)) ? (
+        <button type="button" onClick={() => setParams(unmatched ? new URLSearchParams({ view: "unmatched" }) : new URLSearchParams())}>
+          {t("inbox.filter.clear")}
+        </button>
+      ) : null}
+    </form>
   );
 }

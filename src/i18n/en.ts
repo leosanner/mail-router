@@ -186,6 +186,18 @@ export const en = {
   "message.archived": "This Message is Archived.",
   "message.updateError": "Could not update the Message.",
 
+  "inbox.search": "Search mail",
+  "inbox.searchPlaceholder": "Sender, subject or text",
+  "inbox.searchSubmit": "Search",
+  "inbox.filter.domain": "Domain",
+  "inbox.filter.address": "Address",
+  "inbox.filter.anyDomain": "All Domains",
+  "inbox.filter.anyAddress": "All Addresses",
+  "inbox.filter.unread": "Unread only",
+  "inbox.filter.archived": "Archived",
+  "inbox.filter.clear": "Clear filters",
+  "inbox.noMatches": "Nothing matches these filters or this search.",
+
   "language.label": "Language",
   "language.en": "English",
   "language.pt-BR": "Português (Brasil)",

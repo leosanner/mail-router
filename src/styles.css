@@ -206,3 +206,7 @@ textarea { min-height: 6rem; resize: vertical; }
 .message-actions { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; margin: 0.5rem 0 0; }
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .shell-main:has(.mail-layout) { max-width: 76rem; }
+.inbox-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.75rem; margin-bottom: 1rem; }
+.inbox-filters .checkbox { padding: 0; }
+.inbox-search { flex: 1 1 14rem; display: flex; }
+.inbox-search input { flex: 1; }

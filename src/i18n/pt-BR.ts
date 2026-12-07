@@ -188,6 +188,18 @@ export const ptBR: Record<MessageKey, string> = {
   "message.archived": "Esta Mensagem está Arquivada.",
   "message.updateError": "Não foi possível atualizar a Mensagem.",
 
+  "inbox.search": "Buscar e-mails",
+  "inbox.searchPlaceholder": "Remetente, assunto ou texto",
+  "inbox.searchSubmit": "Buscar",
+  "inbox.filter.domain": "Domínio",
+  "inbox.filter.address": "Endereço",
+  "inbox.filter.anyDomain": "Todos os Domínios",
+  "inbox.filter.anyAddress": "Todos os Endereços",
+  "inbox.filter.unread": "Só não lidas",
+  "inbox.filter.archived": "Arquivadas",
+  "inbox.filter.clear": "Limpar filtros",
+  "inbox.noMatches": "Nada corresponde a estes filtros ou a esta busca.",
+
   "language.label": "Idioma",
   "language.en": "English",
   "language.pt-BR": "Português (Brasil)",
