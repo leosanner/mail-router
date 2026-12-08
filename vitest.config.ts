@@ -25,5 +25,9 @@ export default defineConfig({
     setupFiles: ["./test/support/setup.ts"],
     // One database for every file, so files must not insert the same Domain at once.
     fileParallelism: false,
+    // Every query goes through the local Neon HTTP proxy (100-200 ms each on CI runners), and
+    // some tests set up Domains, Addresses and Messages with dozens of them.
+    testTimeout: 30_000,
+    hookTimeout: 30_000,
   },
 });
